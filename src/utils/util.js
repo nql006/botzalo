@@ -36,34 +36,45 @@ export function checkLinkIsValid(content) {
 
 export const execAsync = promisify(exec);
 
+export async function uploadToCatbox(pathLocal) {
+  try {
+    const fileName = path.basename(pathLocal);
+    const buffer = fs.createReadStream(pathLocal);
+    const formData = new FormData();
+    formData.append("reqtype", "fileupload");
+    formData.append("fileToUpload", buffer, { filename: fileName });
+
+    const response = await axios.post("https://catbox.moe/user/api.php", formData, {
+      headers: formData.getHeaders(),
+      timeout: 15000,
+    });
+    const url = typeof response.data === "string" ? response.data.trim() : "";
+    if (response.status === 200 && /^https?:\/\//i.test(url)) {
+      return url;
+    }
+    return null;
+  } catch (error) {
+    console.error("Lỗi khi upload lên Catbox:", error.message);
+    return null;
+  }
+}
+
 export async function uploadTempFile(pathLocal, serviceType = 1) {
-  // const startTime = performance.now();
-  let result = null;
+  let result = await uploadToCatbox(pathLocal);
+  if (result) return result;
 
-  try {
-    if (serviceType === 2) result = await uploadToTmpFile(pathLocal);
-    if (!result) {
-      result = await uploadToUguu(pathLocal);
-    }
-  } catch (error) {
-    result = await uploadToUguu(pathLocal);
-  }
-  try {
-    if (serviceType === 1) result = await uploadToUguu(pathLocal);
-    if (!result) {
-      result = await uploadToTmpFile(pathLocal);
-    }
-  } catch (error) {
+  if (serviceType === 2) {
     result = await uploadToTmpFile(pathLocal);
+    if (result) return result;
+    result = await uploadToUguu(pathLocal);
+    if (result) return result;
+  } else {
+    result = await uploadToUguu(pathLocal);
+    if (result) return result;
+    result = await uploadToTmpFile(pathLocal);
+    if (result) return result;
   }
-
-  // const endTime = performance.now();
-  // const duration = (endTime - startTime) / 1000;
-
-  // if (duration.toFixed(2) > 1) {
-  //   console.log(`⏱️ Thời gian upload file bằng service ${serviceType}: ${duration.toFixed(2)} giây`);
-  // }
-  return result;
+  return null;
 }
 
 /**

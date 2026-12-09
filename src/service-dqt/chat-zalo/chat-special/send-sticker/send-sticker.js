@@ -2,7 +2,7 @@ import axios from "axios";
 import fs from "fs";
 import path from "path";
 import { getGlobalPrefix } from "../../../service.js";
-import { checkExstentionFileRemote, deleteFile, downloadFile, execAsync } from "../../../../utils/util.js";
+import { checkExstentionFileRemote, deleteFile, downloadFile, execAsync, uploadTempFile } from "../../../../utils/util.js";
 import { MessageMention } from "../../../../api-zalo/index.js";
 import { tempDir } from "../../../../utils/io-json.js";
 import { removeMention } from "../../../../utils/format-util.js";
@@ -88,9 +88,14 @@ async function processAndSendSticker(api, message, mediaSource) {
       }
     } catch {}
 
-    const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
+    // Upload file .webp len host truc tiep (Catbox/Uguu/Tmpfiles -> tra ve inline image/webp)
+    // de Zalo Desktop/Mobile hien thi sticker dung thay vi icon mat cuoi xam
+    let webpUrl = await uploadTempFile(pathWebp);
+    if (!webpUrl) {
+      const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
+      webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
+    }
     const stickerData = await getVideoMetadata(pathSticker).catch(() => ({ width: 512, height: 512 }));
-    const webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
     const finalStaticUrl = staticUrl || webpUrl;
 
     await api.sendMessage(
