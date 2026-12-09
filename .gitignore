@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Sensitive credentials & live VPS runtime configs (khong push len Git)
+assets/config.json
+assets/data/list_admin.json
+assets/data/group_settings.json
+assets/web-config/panel-config.json
+assets/web-config/web-config.json
+assets/json-data/cache-link.json
+assets/json-data/data-game.json
+assets/json-data/nong-trai.json
+assets/json-data/prophylactic.json
+assets/json-data/rank-info.json
+assets/temp/
+logs/
+
+# OS & Editor & Archives
+.DS_Store
+Thumbs.db
+*.log
+*.rar
+*.zip
+*.7z
+*.tar.gz

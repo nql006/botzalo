@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bot Zalo NQL — Control Panel Pro</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --border: #263248;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* Login Overlay */
+    #loginScreen {
+      position: fixed; inset: 0; background: radial-gradient(circle at top, #1e293b, #0b1120 70%);
+      display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px;
+    }
+    .login-card {
+      width: 100%; max-width: 390px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 16px; padding: 28px; box-shadow: 0 25px 60px rgba(0,0,0,.55);
+    }
+    .login-card h2 { font-size: 22px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+    .login-card p { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .input, select, textarea {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; transition: .15s;
+    }
+    .input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border: none; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600;
+      cursor: pointer; transition: .15s; color: #fff; background: var(--primary);
+    }
+    .btn:hover { background: var(--primary-hover); }
+    .btn-success { background: var(--success); }
+    .btn-success:hover { background: #059669; }
+    .btn-danger { background: var(--danger); }
+    .btn-danger:hover { background: #dc2626; }
+    .btn-warn { background: var(--warn); color: #0b1120; }
+    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { border-color: var(--primary); }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+
+    /* App Layout */
+    #app { display: none; min-height: 100vh; }
+    .layout { display: grid; grid-template-columns: 245px 1fr; min-height: 100vh; }
+    .sidebar {
+      background: var(--panel); border-right: 1px solid var(--border);
+      padding: 20px 14px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px;
+      border-bottom: 1px solid var(--border); margin-bottom: 10px;
+    }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      display: grid; place-items: center; font-size: 18px; color: #fff;
+    }
+    .brand h1 { font-size: 15px; font-weight: 700; }
+    .brand span { font-size: 11px; color: var(--muted); display: block; }
+    .nav-btn {
+      display: flex; align-items: center; gap: 10px; width: 100%; background: transparent;
+      color: var(--muted); border: none; border-radius: 10px; padding: 11px 12px;
+      font-size: 14px; font-weight: 500; cursor: pointer; text-align: left; transition: .15s;
+    }
+    .nav-btn:hover { background: var(--panel-2); color: var(--text); }
+    .nav-btn.active { background: rgba(59,130,246,.16); color: #60a5fa; font-weight: 600; }
+    .sidebar-footer { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+
+    .main { padding: 22px 26px; overflow-y: auto; max-height: 100vh; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 20px;
+    }
+    .topbar h2 { font-size: 20px; font-weight: 700; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+      padding: 5px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+
+    .tab { display: none; }
+    .tab.active { display: block; }
+
+    /* Cards & Grids */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+    }
+    .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .stat-value { font-size: 22px; font-weight: 700; }
+    .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    .two-col { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+    .card-header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 14px;
+    }
+    .card-header h3 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+
+    /* Live Logs */
+    .log-feed {
+      max-height: 430px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    .log-item {
+      display: flex; gap: 10px; align-items: flex-start; padding: 10px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; font-size: 13px;
+    }
+    .log-item img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: var(--panel-2); flex-shrink: 0; }
+    .log-meta { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .log-meta strong { color: #60a5fa; }
+
+    /* Group cards */
+    .group-list { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; }
+    .group-card {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
+    }
+    .group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .group-title { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
+    .group-title img { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; background: var(--panel-2); }
+    .switches { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill-toggle {
+      font-size: 12px; padding: 5px 10px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--panel); color: var(--muted); transition: .15s;
+    }
+    .pill-toggle.on { background: rgba(16,185,129,.18); border-color: var(--success); color: #34d399; font-weight: 600; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; max-height: 65vh; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+    code { background: var(--bg); padding: 2px 6px; border-radius: 6px; color: #93c5fd; font-size: 12px; }
+
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--border); padding: 12px 16px; border-radius: 10px;
+      box-shadow: 0 12px 30px rgba(0,0,0,.45); display: none; z-index: 10000; font-size: 13px;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 10px; }
+      .brand, .sidebar-footer { display: none; }
+      .nav-btn { white-space: nowrap; width: auto; }
+      .two-col { grid-template-columns: 1fr; }
+      .main { max-height: none; padding: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- LOGIN -->
+  <div id="loginScreen">
+    <div class="login-card">
+      <h2><i class="fas fa-robot" style="color:#3b82f6"></i> Bot Zalo Panel</h2>
+      <p>Đăng nhập để quản lý Bot Zalo từ xa qua IP:Port</p>
+      <div class="field">
+        <label>Tài khoản</label>
+        <input id="loginUser" class="input" value="admin" placeholder="admin" />
+      </div>
+      <div class="field">
+        <label>Mật khẩu</label>
+        <input id="loginPass" class="input" type="password" placeholder="Nhập mật khẩu panel" />
+      </div>
+      <div id="loginErr" style="color:#f87171;font-size:12px;margin-bottom:10px;display:none"></div>
+      <button id="loginBtn" class="btn" style="width:100%"><i class="fas fa-sign-in-alt"></i> Đăng nhập</button>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="app">
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-icon"><i class="fas fa-robot"></i></div>
+          <div>
+            <h1>Bot Zalo NQL</h1>
+            <span>Control Panel Pro</span>
+          </div>
+        </div>
+        <button class="nav-btn active" data-tab="dashboard"><i class="fas fa-tachometer-alt"></i> Tổng quan</button>
+        <button class="nav-btn" data-tab="groups"><i class="fas fa-users"></i> Quản lý Nhóm</button>
+        <button class="nav-btn" data-tab="messaging"><i class="fas fa-paper-plane"></i> Gửi Tin Nhắn</button>
+        <button class="nav-btn" data-tab="commands"><i class="fas fa-terminal"></i> Quản lý Lệnh</button>
+        <button class="nav-btn" data-tab="admins"><i class="fas fa-user-shield"></i> Quản lý Admin</button>
+        <button class="nav-btn" data-tab="git"><i class="fab fa-git-alt"></i> Cập nhật Git</button>
+        <button class="nav-btn" data-tab="settings"><i class="fas fa-cog"></i> Cài đặt IP / Port</button>
+
+        <div class="sidebar-footer">
+          <button id="restartBotBtn" class="btn btn-warn btn-sm"><i class="fas fa-redo"></i> Khởi động lại Bot</button>
+          <button id="logoutBtn" class="btn btn-ghost btn-sm"><i class="fas fa-sign-out-alt"></i> Đăng xuất</button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <div class="topbar">
+          <h2 id="pageTitle">Tổng quan hệ thống</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="badge"><span class="dot" id="connDot"></span> <span id="connStatus">Đang kết nối...</span></span>
+            <span class="badge" id="ipBadge"><i class="fas fa-network-wired"></i> ...</span>
+          </div>
+        </div>
+
+        <!-- TAB 1: DASHBOARD -->
+        <section id="tab-dashboard" class="tab active">
+          <div class="stats-grid">
+            <div class="card">
+              <div class="stat-label">Bot UID</div>
+              <div class="stat-value" id="stBotUid" style="font-size:17px">-</div>
+              <div class="stat-sub" id="stNode">Node -</div>
+            </div>
+            <div class="card">
+              <div class="stat-label">Thời gian chạy (Uptime)</div>
+              <div class="stat-value" id="stUptime">-</div>
+              <div class="stat-sub" id="stPrefix">Prefix: !</div>
+            </div>
+            <div class="card">
+              <div class="stat-label">RAM Bot / VPS</div>
+              <div class="stat-value" id="stRam">-</div>
+              <div class="stat-sub" id="stCpu">CPU -</div>
+            </div>
+            <div class="card">
+              <div class="stat-label">Nhóm / Bạn bè</div>
+              <div class="stat-value" id="stCounts">-</div>
+              <div class="stat-sub" id="stClients">Panel đang mở: 1</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fas fa-stream" style="color:#3b82f6"></i> Tin nhắn & Sự kiện trực tiếp</h3>
+              <button class="btn btn-ghost btn-sm" onclick="document.getElementById('logFeed').innerHTML=''"><i class="fas fa-trash"></i> Xóa màn hình</button>
+            </div>
+            <div id="logFeed" class="log-feed">
+              <div style="color:var(--muted);font-size:13px">Chờ tin nhắn mới từ Zalo...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: GROUPS -->
+        <section id="tab-groups" class="tab">
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fas fa-users" style="color:#10b981"></i> Danh sách Nhóm & Tính năng Anti</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input id="groupSearch" class="input" style="width:220px" placeholder="Tìm tên nhóm / ID..." />
+                <button id="refreshGroupsBtn" class="btn btn-ghost btn-sm"><i class="fas fa-sync-alt"></i> Tải lại</button>
+              </div>
+            </div>
+            <div id="groupList" class="group-list">Đang tải danh sách nhóm...</div>
+          </div>
+        </section>
+
+        <!-- TAB 3: MESSAGING -->
+        <section id="tab-messaging" class="tab">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-list-check" style="color:#60a5fa"></i> Chọn đối tượng nhận</h3>
+                <div style="display:flex;gap:6px">
+                  <button id="msgTabGroups" class="btn btn-sm">Nhóm</button>
+                  <button id="msgTabFriends" class="btn btn-ghost btn-sm">Bạn bè</button>
+                </div>
+              </div>
+              <div style="display:flex;gap:6px;margin-bottom:10px">
+                <button id="selectAllTargetBtn" class="btn btn-ghost btn-sm">Chọn tất cả</button>
+                <button id="clearAllTargetBtn" class="btn btn-ghost btn-sm">Bỏ chọn</button>
+                <span class="badge" id="selectedTargetCount">Đã chọn: 0</span>
+              </div>
+              <div id="targetList" class="group-list" style="max-height:420px"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-paper-plane" style="color:#3b82f6"></i> Soạn & Gửi Tin Nhắn</h3>
+              </div>
+              <div class="field">
+                <label>Nội dung tin nhắn</label>
+                <textarea id="msgText" rows="5" placeholder="Nhập nội dung muốn gửi..."></textarea>
+              </div>
+              <div class="field">
+                <label>Đính kèm ảnh / file (tùy chọn)</label>
+                <input id="msgFiles" type="file" multiple class="input" />
+              </div>
+              <div class="field" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div>
+                  <label>Tự xóa sau (giây, 0 = không xóa)</label>
+                  <input id="msgTtl" type="number" class="input" value="0" min="0" />
+                </div>
+                <div>
+                  <label>Lặp lại định kỳ (phút, nếu dùng Bulk)</label>
+                  <input id="bulkInterval" type="number" class="input" value="30" min="1" />
+                </div>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+                <button id="sendSelectedBtn" class="btn btn-success"><i class="fas fa-paper-plane"></i> Gửi mục đã chọn</button>
+                <button id="sendAllGroupsBtn" class="btn"><i class="fas fa-broadcast-tower"></i> Gửi tất cả Nhóm</button>
+                <button id="startBulkBtn" class="btn btn-warn"><i class="fas fa-clock"></i> Chạy gửi định kỳ</button>
+                <button id="stopBulkBtn" class="btn btn-danger"><i class="fas fa-stop"></i> Dừng định kỳ</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: COMMANDS -->
+        <section id="tab-commands" class="tab">
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-header" style="margin-bottom:0">
+              <h3><i class="fas fa-hashtag" style="color:#f59e0b"></i> Đổi Prefix Bot</h3>
+              <div style="display:flex;gap:8px;align-items:center">
+                <input id="prefixInput" class="input" style="width:90px;text-align:center;font-weight:700" maxlength="5" />
+                <button id="savePrefixBtn" class="btn btn-sm">Lưu Prefix</button>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fas fa-terminal" style="color:#60a5fa"></i> Danh sách Lệnh (<span id="cmdCount">0</span>)</h3>
+              <input id="cmdSearch" class="input" style="width:240px" placeholder="Tìm lệnh hoặc mô tả..." />
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Lệnh</th><th>Quyền</th><th>Mô tả</th><th>Trạng thái</th></tr>
+                </thead>
+                <tbody id="cmdTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: ADMINS -->
+        <section id="tab-admins" class="tab">
+          <div class="card">
+            <div class="card-header">
+              <h3><i class="fas fa-user-shield" style="color:#10b981"></i> Quản trị Cấp Cao (list_admin.json)</h3>
+            </div>
+            <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+              <input id="newAdminInput" class="input" style="max-width:340px" placeholder="Nhập SĐT Zalo (VD: 0377439246) hoặc UID..." />
+              <button id="addAdminBtn" class="btn btn-success"><i class="fas fa-plus"></i> Thêm Admin</button>
+            </div>
+            <div id="adminList" class="group-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 6: GIT UPDATE -->
+        <section id="tab-git" class="tab">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fab fa-git-alt" style="color:#f97316"></i> Kéo Code Mới Từ Git</h3>
+                <button id="gitRefreshBtn" class="btn btn-ghost btn-sm"><i class="fas fa-sync-alt"></i> Kiểm tra</button>
+              </div>
+              <div style="font-size:13px;line-height:1.8;margin-bottom:14px">
+                <div><strong>Trạng thái Git:</strong> <span id="gitStatusText">Đang kiểm tra...</span></div>
+                <div><strong>Remote URL:</strong> <code id="gitRemoteText">-</code></div>
+                <div><strong>Nhánh (Branch):</strong> <code id="gitBranchText">-</code></div>
+                <div><strong>Commit hiện tại:</strong> <code id="gitCommitText">-</code></div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+                <button id="gitPullRestartBtn" class="btn btn-success"><i class="fas fa-cloud-download-alt"></i> Kéo code & Khởi động lại Bot</button>
+                <button id="gitPullOnlyBtn" class="btn btn-ghost"><i class="fas fa-download"></i> Chỉ kéo code</button>
+              </div>
+              <div style="font-size:12px;color:var(--muted);margin-bottom:8px">
+                <i class="fas fa-shield-alt" style="color:#10b981"></i> An toàn: Tự động giữ nguyên Cookie Zalo, Admin, Group Settings và mật khẩu Panel trên VPS khi kéo code.
+              </div>
+              <pre id="gitOutput" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:12px;font-size:12px;color:#93c5fd;max-height:220px;overflow:auto;white-space:pre-wrap">Chưa có thao tác nào.</pre>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-link" style="color:#3b82f6"></i> Kết nối Kho Git (chỉ cần nhập 1 lần)</h3>
+              </div>
+              <div class="field">
+                <label>Link Repository Git (HTTPS)</label>
+                <input id="gitRepoInput" class="input" placeholder="https://github.com/ten-ban/bot-zalo.git" />
+              </div>
+              <div class="field">
+                <label>Nhánh (Branch)</label>
+                <input id="gitBranchInput" class="input" value="main" placeholder="main" />
+              </div>
+              <button id="gitSaveConfigBtn" class="btn"><i class="fas fa-plug"></i> Lưu & Đồng bộ lần đầu</button>
+              <p style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6">
+                * Nếu repo ở chế độ <strong>Private</strong>, dùng dạng:<br/>
+                <code>https://ghp_TOKEN@github.com/ten/repo.git</code>
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 7: SETTINGS -->
+        <section id="tab-settings" class="tab">
+          <div class="card" style="max-width:540px">
+            <div class="card-header">
+              <h3><i class="fas fa-cog" style="color:#3b82f6"></i> Cấu hình IP, Port & Bảo mật Panel</h3>
+            </div>
+            <div class="field">
+              <label>Host lắng nghe (0.0.0.0 để kết nối từ xa qua IP VPS)</label>
+              <input id="cfgHost" class="input" placeholder="0.0.0.0" />
+            </div>
+            <div class="field">
+              <label>Cổng (Port)</label>
+              <input id="cfgPort" type="number" class="input" placeholder="3300" />
+            </div>
+            <div class="field">
+              <label>Tài khoản đăng nhập Panel</label>
+              <input id="cfgUser" class="input" placeholder="admin" />
+            </div>
+            <div class="field">
+              <label>Mật khẩu mới (để trống nếu không đổi)</label>
+              <input id="cfgPass" type="password" class="input" placeholder="Nhập mật khẩu mới..." />
+            </div>
+            <button id="savePanelCfgBtn" class="btn"><i class="fas fa-save"></i> Lưu cấu hình Panel</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const GROUP_FEATURES = [
+      { key: "activeBot", label: "Bật Bot", special: true },
+      { key: "antiSpam", label: "Chống Spam" },
+      { key: "removeLinks", label: "Chống Link" },
+      { key: "filterBadWords", label: "Lọc Từ Cấm" },
+      { key: "antiNude", label: "Chống 18+" },
+      { key: "antiUndo", label: "Chống Thu Hồi" },
+      { key: "onlyText", label: "Chỉ Văn Bản" },
+      { key: "welcomeGroup", label: "Chào Mừng" },
+      { key: "byeGroup", label: "Tạm Biệt" },
+      { key: "memberApprove", label: "Duyệt Thành Viên" },
+      { key: "activeGame", label: "Minigame" },
+      { key: "learnEnabled", label: "Bot Học" },
+      { key: "replyEnabled", label: "Tự Trả Lời" },
+      { key: "sendTask", label: "Tự Gửi Tin" },
+    ];
+
+    let token = localStorage.getItem("zalo_panel_token") || "";
+    let socket = null;
+    let allGroups = [];
+    let allFriends = [];
+    let allCommands = [];
+    let currentPrefix = "!";
+    let msgMode = "groups";
+    const selectedGroups = new Set();
+    const selectedFriends = new Set();
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(el._t);
+      el._t = setTimeout(() => (el.style.display = "none"), 3200);
+    }
+
+    async function apiFetch(url, options = {}) {
+      const headers = { ...(options.headers || {}), Authorization: `Bearer ${token}` };
+      if (options.body && !(options.body instanceof FormData)) {
+        headers["Content-Type"] = "application/json";
+      }
+      const res = await fetch(url, { ...options, headers });
+      if (res.status === 401) {
+        logout();
+        throw new Error("Phiên đăng nhập hết hạn");
+      }
+      return res.json();
+    }
+
+    function logout() {
+      localStorage.removeItem("zalo_panel_token");
+      token = "";
+      if (socket) socket.disconnect();
+      document.getElementById("app").style.display = "none";
+      document.getElementById("loginScreen").style.display = "flex";
+    }
+
+    async function tryAutoLogin() {
+      if (!token) return;
+      try {
+        const res = await fetch("/api/verify", { headers: { Authorization: `Bearer ${token}` } });
+        if (res.ok) startApp();
+        else logout();
+      } catch {}
+    }
+
+    document.getElementById("loginBtn").onclick = async () => {
+      const username = document.getElementById("loginUser").value.trim();
+      const password = document.getElementById("loginPass").value;
+      const errEl = document.getElementById("loginErr");
+      errEl.style.display = "none";
+      try {
+        const res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          errEl.textContent = data.error || "Đăng nhập thất bại";
+          errEl.style.display = "block";
+          return;
+        }
+        token = data.token;
+        localStorage.setItem("zalo_panel_token", token);
+        startApp();
+      } catch (e) {
+        errEl.textContent = "Không kết nối được server!";
+        errEl.style.display = "block";
+      }
+    };
+
+    document.getElementById("loginPass").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("loginBtn").click();
+    });
+    document.getElementById("logoutBtn").onclick = logout;
+
+    function formatUptime(sec) {
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return `${d ? d + "d " : ""}${h}h ${m}m ${s}s`;
+    }
+
+    function startApp() {
+      document.getElementById("loginScreen").style.display = "none";
+      document.getElementById("app").style.display = "block";
+
+      socket = io({ auth: { token } });
+      socket.on("connect", () => {
+        document.getElementById("connDot").style.background = "#10b981";
+        document.getElementById("connStatus").textContent = "Đã kết nối";
+        socket.emit("getAllGroups");
+        socket.emit("getAllFriends");
+      });
+      socket.on("disconnect", () => {
+        document.getElementById("connDot").style.background = "#ef4444";
+        document.getElementById("connStatus").textContent = "Mất kết nối";
+      });
+      socket.on("connect_error", (err) => {
+        if (err.message === "UNAUTHORIZED") logout();
+      });
+
+      socket.on("groupsList", (groups) => {
+        allGroups = groups || [];
+        renderGroups();
+        if (msgMode === "groups") renderTargets();
+      });
+      socket.on("friendsList", (friends) => {
+        allFriends = friends || [];
+        if (msgMode === "friends") renderTargets();
+      });
+      socket.on("statusUpdated", ({ groupId, command, isActive }) => {
+        const g = allGroups.find((x) => x.groupId === groupId);
+        if (g) {
+          g.settings = g.settings || {};
+          g.settings[command] = isActive;
+          renderGroups();
+        }
+        toast(`Đã ${isActive ? "BẬT" : "TẮT"} ${command}`);
+      });
+      socket.on("messageSent", (msg) => toast(msg));
+      socket.on("error", (msg) => toast("Lỗi: " + msg));
+
+      socket.on("newMessage", (m) => {
+        const feed = document.getElementById("logFeed");
+        if (feed.children.length === 1 && feed.firstChild.tagName === "DIV" && !feed.firstChild.className) {
+          feed.innerHTML = "";
+        }
+        const contentText = typeof m.content === "string" ? m.content : (m.content?.title || m.content?.href || "[Media/Sticker]");
+        const item = document.createElement("div");
+        item.className = "log-item";
+        item.innerHTML = `
+          <img src="${m.avtGroup || ""}" onerror="this.style.visibility='hidden'" />
+          <div>
+            <div class="log-meta"><strong>${escapeHtml(m.nameType || "")}</strong> • ${escapeHtml(m.senderName || "")} • ${new Date().toLocaleTimeString()}</div>
+            <div>${escapeHtml(contentText)}</div>
+          </div>`;
+        feed.prepend(item);
+        while (feed.children.length > 80) feed.removeChild(feed.lastChild);
+      });
+
+      loadStats();
+      loadCommands();
+      loadAdmins();
+      loadGitStatus();
+      loadPanelSettings();
+      clearInterval(window._statsTimer);
+      window._statsTimer = setInterval(loadStats, 5000);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function loadStats() {
+      try {
+        const d = await apiFetch("/api/system-stats");
+        if (!d.ok) return;
+        document.getElementById("stBotUid").textContent = d.botUid;
+        document.getElementById("stNode").textContent = `${d.nodeVersion} • ${d.platform}`;
+        document.getElementById("stUptime").textContent = formatUptime(d.uptimeSec);
+        document.getElementById("stPrefix").textContent = `Prefix: ${d.prefix}`;
+        document.getElementById("stRam").textContent = `${d.ramBotMB} MB / ${d.ramUsedPercent}%`;
+        document.getElementById("stCpu").textContent = `${d.cpuCores} CPU Cores • VPS ${d.ramTotalGB} GB`;
+        document.getElementById("stCounts").textContent = `${d.groupCount} / ${d.friendCount}`;
+        document.getElementById("stClients").textContent = `Panel kết nối: ${d.connectedClients}`;
+        const ipText = d.ips && d.ips.length ? `${d.ips[0]}:${d.panelPort}` : `${d.panelHost}:${d.panelPort}`;
+        document.getElementById("ipBadge").innerHTML = `<i class="fas fa-network-wired"></i> ${ipText}`;
+      } catch {}
+    }
+
+    function renderGroups() {
+      const q = (document.getElementById("groupSearch").value || "").toLowerCase();
+      const wrap = document.getElementById("groupList");
+      const filtered = allGroups.filter(
+        (g) => (g.name || "").toLowerCase().includes(q) || String(g.groupId || "").includes(q)
+      );
+      if (!filtered.length) {
+        wrap.innerHTML = `<div style="color:var(--muted);font-size:13px">Không tìm thấy nhóm nào.</div>`;
+        return;
+      }
+      wrap.innerHTML = filtered.map((g) => {
+        const s = g.settings || {};
+        const toggles = GROUP_FEATURES.map((f) => {
+          const on = Boolean(s[f.key]);
+          return `<button class="pill-toggle ${on ? "on" : ""}" onclick="toggleGroupFeature('${g.groupId}', '${escapeHtml(g.name || "").replace(/'/g, "")}', '${f.key}', ${!on}, ${Boolean(f.special)})">${f.label}: ${on ? "ON" : "OFF"}</button>`;
+        }).join("");
+        return `
+          <div class="group-card">
+            <div class="group-head">
+              <div class="group-title">
+                <img src="${g.avt || ""}" onerror="this.style.visibility='hidden'" />
+                <div>
+                  <div>${escapeHtml(g.name || "Không tên")}</div>
+                  <div style="font-size:11px;color:var(--muted)">ID: ${g.groupId} • ${g.totalMember || 0} thành viên</div>
+                </div>
+              </div>
+            </div>
+            <div class="switches">${toggles}</div>
+          </div>`;
+      }).join("");
+    }
+
+    window.toggleGroupFeature = (groupId, groupName, command, isActive, isSpecial) => {
+      if (isSpecial) {
+        socket.emit("updateActiveBotStatus", { groupId, groupName, isActive });
+      } else {
+        socket.emit("updateFutureStatus", { groupId, groupName, command, isActive });
+      }
+    };
+
+    document.getElementById("groupSearch").oninput = renderGroups;
+    document.getElementById("refreshGroupsBtn").onclick = () => {
+      socket.emit("getAllGroups", true);
+      toast("Đang làm mới danh sách nhóm...");
+    };
+
+    // Messaging
+    function renderTargets() {
+      const wrap = document.getElementById("targetList");
+      const list = msgMode === "groups" ? allGroups : allFriends;
+      const set = msgMode === "groups" ? selectedGroups : selectedFriends;
+      document.getElementById("selectedTargetCount").textContent = `Đã chọn: ${selectedGroups.size + selectedFriends.size}`;
+      wrap.innerHTML = list.map((item) => {
+        const id = msgMode === "groups" ? item.groupId : item.userId;
+        const name = msgMode === "groups" ? item.name : (item.displayName || item.zaloName || id);
+        const checked = set.has(id) ? "checked" : "";
+        return `
+          <label class="group-card" style="display:flex;align-items:center;gap:10px;cursor:pointer">
+            <input type="checkbox" ${checked} onchange="toggleTarget('${id}', this.checked)" />
+            <span>${escapeHtml(name)} <small style="color:var(--muted)">(${id})</small></span>
+          </label>`;
+      }).join("");
+    }
+    window.toggleTarget = (id, checked) => {
+      const set = msgMode === "groups" ? selectedGroups : selectedFriends;
+      if (checked) set.add(id); else set.delete(id);
+      document.getElementById("selectedTargetCount").textContent = `Đã chọn: ${selectedGroups.size + selectedFriends.size}`;
+    };
+    document.getElementById("msgTabGroups").onclick = () => {
+      msgMode = "groups";
+      document.getElementById("msgTabGroups").className = "btn btn-sm";
+      document.getElementById("msgTabFriends").className = "btn btn-ghost btn-sm";
+      renderTargets();
+    };
+    document.getElementById("msgTabFriends").onclick = () => {
+      msgMode = "friends";
+      document.getElementById("msgTabFriends").className = "btn btn-sm";
+      document.getElementById("msgTabGroups").className = "btn btn-ghost btn-sm";
+      renderTargets();
+    };
+    document.getElementById("selectAllTargetBtn").onclick = () => {
+      const list = msgMode === "groups" ? allGroups : allFriends;
+      const set = msgMode === "groups" ? selectedGroups : selectedFriends;
+      list.forEach((i) => set.add(msgMode === "groups" ? i.groupId : i.userId));
+      renderTargets();
+    };
+    document.getElementById("clearAllTargetBtn").onclick = () => {
+      selectedGroups.clear();
+      selectedFriends.clear();
+      renderTargets();
+    };
+
+    async function uploadSelectedFiles() {
+      const files = document.getElementById("msgFiles").files;
+      if (!files || !files.length) return;
+      const fd = new FormData();
+      for (const f of files) fd.append("files", f);
+      await apiFetch("/upload", { method: "POST", body: fd });
+    }
+
+    document.getElementById("sendSelectedBtn").onclick = async () => {
+      const message = document.getElementById("msgText").value.trim();
+      const delay = Number(document.getElementById("msgTtl").value || 0) * 1000;
+      if (!message && !document.getElementById("msgFiles").files.length) return toast("Hãy nhập nội dung hoặc chọn file!");
+      if (!selectedGroups.size && !selectedFriends.size) return toast("Chưa chọn nhóm/bạn bè nào!");
+      await uploadSelectedFiles();
+      socket.emit("sendMessageForSelected", {
+        message,
+        delay,
+        groups: [...selectedGroups],
+        friends: [...selectedFriends],
+      });
+    };
+
+    document.getElementById("sendAllGroupsBtn").onclick = async () => {
+      const message = document.getElementById("msgText").value.trim();
+      if (!message) return toast("Hãy nhập nội dung tin nhắn!");
+      if (!confirm("Bạn chắc chắn muốn gửi tin nhắn tới TẤT CẢ các nhóm?")) return;
+      await uploadSelectedFiles();
+      socket.emit("sendMessageAll", {
+        message,
+        messageType: "GroupMessage",
+        delay: Number(document.getElementById("msgTtl").value || 0) * 1000,
+      });
+    };
+
+    document.getElementById("startBulkBtn").onclick = async () => {
+      const content = document.getElementById("msgText").value.trim();
+      const interval = Number(document.getElementById("bulkInterval").value || 30) * 60000;
+      if (!content) return toast("Nhập nội dung gửi định kỳ!");
+      await uploadSelectedFiles();
+      socket.emit("startBulkMessage", { content, interval });
+      toast("Đã bắt đầu gửi tin định kỳ!");
+    };
+    document.getElementById("stopBulkBtn").onclick = () => {
+      socket.emit("stopBulkMessage");
+      toast("Đã dừng gửi tin định kỳ!");
+    };
+
+    // Commands
+    async function loadCommands() {
+      try {
+        const d = await apiFetch("/api/commands");
+        if (!d.ok) return;
+        currentPrefix = d.prefix || "!";
+        allCommands = d.commands || [];
+        document.getElementById("prefixInput").value = currentPrefix;
+        document.getElementById("cmdCount").textContent = allCommands.length;
+        renderCommands();
+      } catch {}
+    }
+    function renderCommands() {
+      const q = (document.getElementById("cmdSearch").value || "").toLowerCase();
+      const list = allCommands.filter(
+        (c) => (c.name || "").toLowerCase().includes(q) || (c.description || "").toLowerCase().includes(q)
+      );
+      document.getElementById("cmdTableBody").innerHTML = list.map((c) => `
+        <tr>
+          <td><code>${escapeHtml(currentPrefix + c.name)}</code></td>
+          <td><code>${escapeHtml(c.permission || "all")}</code></td>
+          <td>${escapeHtml(c.description || "")}</td>
+          <td>
+            <button class="pill-toggle ${c.active !== false ? "on" : ""}" onclick="toggleCommand('${c.name}', ${c.active === false})">
+              ${c.active !== false ? "Đang Bật" : "Đang Tắt"}
+            </button>
+          </td>
+        </tr>`).join("");
+    }
+    window.toggleCommand = async (name, active) => {
+      const d = await apiFetch("/api/commands/toggle", {
+        method: "POST",
+        body: JSON.stringify({ name, active }),
+      });
+      if (d.ok) {
+        const target = allCommands.find((c) => c.name === name);
+        if (target) target.active = active;
+        renderCommands();
+        toast(`Đã ${active ? "bật" : "tắt"} lệnh ${currentPrefix}${name}`);
+      }
+    };
+    document.getElementById("cmdSearch").oninput = renderCommands;
+    document.getElementById("savePrefixBtn").onclick = async () => {
+      const prefix = document.getElementById("prefixInput").value.trim();
+      const d = await apiFetch("/api/prefix", { method: "POST", body: JSON.stringify({ prefix }) });
+      if (d.ok) {
+        currentPrefix = d.prefix;
+        renderCommands();
+        loadStats();
+        toast(`Đã đổi Prefix thành "${d.prefix}"`);
+      } else toast(d.error || "Lỗi đổi prefix");
+    };
+
+    // Admins
+    async function loadAdmins() {
+      try {
+        const d = await apiFetch("/api/admins");
+        if (!d.ok) return;
+        const wrap = document.getElementById("adminList");
+        if (!d.admins.length) {
+          wrap.innerHTML = `<div style="color:var(--muted)">Chưa có Admin nào.</div>`;
+          return;
+        }
+        wrap.innerHTML = d.admins.map((uid) => `
+          <div class="group-card" style="display:flex;align-items:center;justify-content:space-between">
+            <div><i class="fas fa-user-shield" style="color:#10b981;margin-right:8px"></i> <code>${escapeHtml(uid)}</code></div>
+            <button class="btn btn-danger btn-sm" onclick="removeAdmin('${uid}')"><i class="fas fa-trash"></i> Xóa</button>
+          </div>`).join("");
+      } catch {}
+    }
+    document.getElementById("addAdminBtn").onclick = async () => {
+      const value = document.getElementById("newAdminInput").value.trim();
+      if (!value) return toast("Nhập SĐT hoặc UID!");
+      const d = await apiFetch("/api/admins/add", { method: "POST", body: JSON.stringify({ value }) });
+      if (d.ok) {
+        document.getElementById("newAdminInput").value = "";
+        loadAdmins();
+        toast(`Đã thêm Admin: ${d.displayName ? d.displayName + " (" + d.addedUid + ")" : d.addedUid}`);
+      } else toast(d.error || "Không thể thêm Admin");
+    };
+    window.removeAdmin = async (uid) => {
+      if (!confirm(`Xóa quyền Admin của UID ${uid}?`)) return;
+      const d = await apiFetch("/api/admins/remove", { method: "POST", body: JSON.stringify({ uid }) });
+      if (d.ok) { loadAdmins(); toast("Đã xóa Admin!"); }
+    };
+
+    // Git Update
+    async function loadGitStatus() {
+      try {
+        const d = await apiFetch("/api/git/status");
+        if (!d.ok) return;
+        if (!d.installed) {
+          document.getElementById("gitStatusText").textContent = "Chưa cài Git trên VPS";
+          return;
+        }
+        document.getElementById("gitStatusText").textContent = d.isRepo
+          ? `Đã kết nối (${d.version})`
+          : `Đã cài ${d.version} — Chưa gắn Repo`;
+        document.getElementById("gitRemoteText").textContent = d.remoteUrl || "(chưa cấu hình)";
+        document.getElementById("gitBranchText").textContent = d.branch || "main";
+        document.getElementById("gitCommitText").textContent = d.lastCommit || "-";
+        if (d.remoteUrl) document.getElementById("gitRepoInput").value = d.remoteUrl;
+        if (d.branch) document.getElementById("gitBranchInput").value = d.branch;
+      } catch {}
+    }
+
+    document.getElementById("gitRefreshBtn").onclick = () => {
+      loadGitStatus();
+      toast("Đã làm mới trạng thái Git");
+    };
+
+    document.getElementById("gitSaveConfigBtn").onclick = async () => {
+      const repoUrl = document.getElementById("gitRepoInput").value.trim();
+      const branch = document.getElementById("gitBranchInput").value.trim() || "main";
+      if (!repoUrl) return toast("Nhập link Git Repo!");
+      const out = document.getElementById("gitOutput");
+      out.textContent = "Đang kết nối Git và đồng bộ code...";
+      const d = await apiFetch("/api/git/config", {
+        method: "POST",
+        body: JSON.stringify({ repoUrl, branch }),
+      });
+      if (d.ok) {
+        out.textContent = d.log || d.message;
+        toast(d.message);
+        loadGitStatus();
+      } else {
+        out.textContent = "LỖI: " + (d.error || "Không kết nối được Git");
+        toast("Lỗi cấu hình Git!");
+      }
+    };
+
+    async function triggerGitPull(restart) {
+      const branch = document.getElementById("gitBranchInput").value.trim();
+      const out = document.getElementById("gitOutput");
+      out.textContent = "Đang kéo code mới từ Git...";
+      const d = await apiFetch("/api/git/pull", {
+        method: "POST",
+        body: JSON.stringify({ branch, restart }),
+      });
+      if (d.ok) {
+        out.textContent = (d.message + "\n\n" + (d.log || "")).trim();
+        toast(d.message);
+        if (!restart) loadGitStatus();
+      } else {
+        out.textContent = "LỖI: " + (d.error || "Kéo code thất bại");
+        toast("Lỗi khi kéo code!");
+      }
+    }
+
+    document.getElementById("gitPullRestartBtn").onclick = () => triggerGitPull(true);
+    document.getElementById("gitPullOnlyBtn").onclick = () => triggerGitPull(false);
+
+    // Panel Settings
+    async function loadPanelSettings() {
+      try {
+        const d = await apiFetch("/api/panel-settings");
+        if (!d.ok) return;
+        document.getElementById("cfgHost").value = d.host || "0.0.0.0";
+        document.getElementById("cfgPort").value = d.port || 3300;
+        document.getElementById("cfgUser").value = d.username || "admin";
+      } catch {}
+    }
+    document.getElementById("savePanelCfgBtn").onclick = async () => {
+      const d = await apiFetch("/api/panel-settings", {
+        method: "POST",
+        body: JSON.stringify({
+          host: document.getElementById("cfgHost").value.trim(),
+          port: Number(document.getElementById("cfgPort").value),
+          username: document.getElementById("cfgUser").value.trim(),
+          password: document.getElementById("cfgPass").value,
+        }),
+      });
+      if (d.ok) {
+        document.getElementById("cfgPass").value = "";
+        toast(d.message);
+      } else toast(d.error || "Lỗi lưu cấu hình");
+    };
+
+    document.getElementById("restartBotBtn").onclick = async () => {
+      if (!confirm("Khởi động lại Bot Zalo?")) return;
+      const d = await apiFetch("/api/bot/restart", { method: "POST" });
+      toast(d.message || "Đang khởi động lại...");
+    };
+
+    // Navigation
+    const titles = {
+      dashboard: "Tổng quan hệ thống",
+      groups: "Quản lý Nhóm & Tính năng Anti",
+      messaging: "Gửi Tin Nhắn & Gửi Hàng Loạt",
+      commands: "Quản lý Lệnh & Prefix",
+      admins: "Quản lý Admin Cấp Cao",
+      git: "Cập nhật Code từ Git",
+      settings: "Cài đặt IP, Port & Bảo mật Panel",
+    };
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.getElementById("tab-" + tab).classList.add("active");
+        document.getElementById("pageTitle").textContent = titles[tab] || "";
+      };
+    });
+
+    tryAutoLogin();
+  </script>
+</body>
+</html>
