@@ -12,9 +12,12 @@ if exist "C:\node20\node.exe" (
     set "PATH=C:\node20;%PATH%"
 )
 
-:: Them FFmpeg va Git vao PATH neu co
+:: Them FFmpeg, FFprobe va Git vao PATH neu co
 if exist "C:\ffmpeg\bin\ffmpeg.exe" (
     set "PATH=%PATH%;C:\ffmpeg\bin"
+)
+if exist "%~dp0node_modules\@ffprobe-installer\win32-x64\ffprobe.exe" (
+    set "PATH=%PATH%;%~dp0node_modules\@ffprobe-installer\win32-x64"
 )
 if exist "C:\git\cmd\git.exe" (
     set "PATH=%PATH%;C:\git\cmd"

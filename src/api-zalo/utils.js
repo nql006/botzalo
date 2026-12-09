@@ -9,6 +9,13 @@ import path from "path";
 import fetch from "node-fetch";
 import axios from "axios";
 import ffmpeg from 'fluent-ffmpeg';
+import ffprobeInstaller from '@ffprobe-installer/ffprobe';
+if (ffprobeInstaller?.path && fs.existsSync(ffprobeInstaller.path)) {
+  ffmpeg.setFfprobePath(ffprobeInstaller.path);
+}
+if (fs.existsSync("C:\\ffmpeg\\bin\\ffmpeg.exe")) {
+  ffmpeg.setFfmpegPath("C:\\ffmpeg\\bin\\ffmpeg.exe");
+}
 import { GroupEventType } from "./models/GroupEvent.js";
 
 export function getSignKey(type, params) {

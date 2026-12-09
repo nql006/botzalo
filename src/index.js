@@ -22,7 +22,20 @@
             DEVELOPER: SBT
 @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*/
 
+import fs from "fs";
+import ffmpeg from "fluent-ffmpeg";
+import ffprobeInstaller from "@ffprobe-installer/ffprobe";
 import { Zalo } from "./api-zalo/index.js";
+
+// Cau hinh duong dan ffprobe & ffmpeg toan cuc cho fluent-ffmpeg (sua loi Cannot find ffprobe)
+if (ffprobeInstaller?.path && fs.existsSync(ffprobeInstaller.path)) {
+  process.env.FFPROBE_PATH = ffprobeInstaller.path;
+  ffmpeg.setFfprobePath(ffprobeInstaller.path);
+}
+if (!process.env.FFMPEG_PATH && fs.existsSync("C:\\ffmpeg\\bin\\ffmpeg.exe")) {
+  process.env.FFMPEG_PATH = "C:\\ffmpeg\\bin\\ffmpeg.exe";
+  ffmpeg.setFfmpegPath("C:\\ffmpeg\\bin\\ffmpeg.exe");
+}
 
 // Chong loi write EIO/EPIPE khi in tieng Viet/emoji tren console Windows Server cu
 process.stdout.on("error", () => {});
