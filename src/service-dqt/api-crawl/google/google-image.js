@@ -173,10 +173,21 @@ async function downloadAndSendImage(api, message, imageUrls, query) {
 		const imagePath = path.join(CONFIG.paths.saveDir, tempFileName);
 
 		try {
-			await api.sendImage(imageUrl,
-				message,
-				CONFIG.messages.searchResult(senderName, query),
-				300000
+			await downloadFile(imageUrl, imagePath);
+			const stat = fs.existsSync(imagePath) ? fs.statSync(imagePath) : null;
+			if (!stat || stat.size < CONFIG.download.minSize) {
+				throw new Error("Ảnh tải về không hợp lệ hoặc quá nhỏ");
+			}
+			await api.sendMessage(
+				{
+					msg: CONFIG.messages.searchResult(senderName, query),
+					attachments: [imagePath],
+					quote: message,
+					mentions: [MessageMention(senderId, senderName.length, 1)],
+					ttl: 300000,
+				},
+				threadId,
+				type
 			);
 
 			success = true;

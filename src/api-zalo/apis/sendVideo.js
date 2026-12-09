@@ -1,10 +1,11 @@
 import path from "path";
+import fs from "fs";
 import { appContext } from "../context.js";
 import { ZaloApiError } from "../Errors/ZaloApiError.js";
 import { encodeAES, getVideoMetadata, handleZaloResponse, makeURL, request } from "../utils.js";
 import { Zalo } from "../index.js";
 import { MessageType } from "../models/Message.js";
-import { deleteFile, execAsync } from "../../utils/util.js";
+import { deleteFile, downloadFile, execAsync } from "../../utils/util.js";
 import { tempDir } from "../../utils/io-json.js";
 
 export function sendVideoFactory(api) {
@@ -49,34 +50,52 @@ export function sendVideoFactory(api) {
     let height = 720;
     let thumbnailUrl = null;
     let fileSize = 0;
+    let tempLocalVideo = null;
+    const tempThumbnail = path.join(tempDir, `thumbnail_${Date.now()}.jpg`);
+
     try {
-      const { duration: videoDuration, width: videoWidth, height: videoHeight, fileSize: videoFileSize } = await getVideoMetadata(videoUrl);
+      const isZaloCdn = /zdn\.vn|dlfl\.me|zadn\.vn/i.test(String(videoUrl));
+      let mediaInput = videoUrl;
+
+      // Neu la link ngoai (imgur, catbox, tiktok...) -> tai ve va upload len Zalo CDN de phat muot tren moi thiet bi
+      if (!isZaloCdn && /^https?:\/\//i.test(String(videoUrl))) {
+        tempLocalVideo = path.join(tempDir, `video_${Date.now()}.mp4`);
+        await downloadFile(videoUrl, tempLocalVideo);
+        mediaInput = tempLocalVideo;
+        const uploadedVideo = await api.uploadAttachment([tempLocalVideo], threadId, threadType);
+        const zaloVideoUrl = uploadedVideo?.[0]?.fileUrl || uploadedVideo?.[0]?.normalUrl;
+        if (zaloVideoUrl) {
+          videoUrl = zaloVideoUrl;
+        }
+      }
+
+      const { duration: videoDuration, width: videoWidth, height: videoHeight, fileSize: videoFileSize } = await getVideoMetadata(mediaInput);
       duration = videoDuration || duration || 0;
       width = videoWidth || 1280;
       height = videoHeight || 720;
-      fileSize = videoFileSize || 0;
+      fileSize = videoFileSize || (tempLocalVideo && fs.existsSync(tempLocalVideo) ? fs.statSync(tempLocalVideo).size : 0);
+
       if (thumbnail) {
         thumbnailUrl = thumbnail;
       } else {
-        if (message) {
-          const tempThumbnail = path.join(tempDir, `thumbnail_${Date.now()}.jpg`);
-          try {
-            const seekTime = duration > 2000 ? "00:00:01" : "00:00:00";
-            const ffmpegCommand = `ffmpeg -y -ss ${seekTime} -i "${videoUrl}" -vframes 1 "${tempThumbnail}"`;
-            await execAsync(ffmpegCommand);
+        try {
+          const seekTime = duration > 2000 ? "00:00:01" : "00:00:00";
+          const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
+          const ffmpegCommand = `"${ffmpegBin}" -y -ss ${seekTime} -i "${mediaInput}" -vframes 1 "${tempThumbnail}"`;
+          await execAsync(ffmpegCommand);
+          if (fs.existsSync(tempThumbnail)) {
             const linkThumbnail = await api.uploadAttachment([tempThumbnail], threadId, threadType);
-            await deleteFile(tempThumbnail);
-            thumbnailUrl = linkThumbnail && linkThumbnail[0] ? linkThumbnail[0].hdUrl || linkThumbnail[0].normalUrl : null;
-          } catch (thumbErr) {
-            await deleteFile(tempThumbnail).catch(() => {});
-            thumbnailUrl = videoUrl.replace(/\.[^/.]+$/, ".jpg") || "";
+            thumbnailUrl = linkThumbnail?.[0]?.hdUrl || linkThumbnail?.[0]?.normalUrl || "";
           }
-        } else {
-          thumbnailUrl = videoUrl.replace(/\.[^/.]+$/, ".jpg") || null;
+        } catch (thumbErr) {
+          thumbnailUrl = "";
         }
       }
     } catch (error) {
       throw new ZaloApiError(`Unable to get video content: ${error.message}`);
+    } finally {
+      if (tempLocalVideo) await deleteFile(tempLocalVideo).catch(() => {});
+      await deleteFile(tempThumbnail).catch(() => {});
     }
 
     const payload = {

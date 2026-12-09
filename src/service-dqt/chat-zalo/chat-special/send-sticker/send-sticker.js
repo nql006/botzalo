@@ -56,6 +56,7 @@ async function processAndSendSticker(api, message, mediaSource) {
   const senderId = message.data.uidFrom;
   let pathSticker = path.join(tempDir, `sticker_${Date.now()}.templink`);
   let pathWebp = path.join(tempDir, `sticker_${Date.now()}.webp`);
+  let pathPng = path.join(tempDir, `sticker_${Date.now()}.png`);
   let isLocalFile = false;
 
   try {
@@ -75,10 +76,22 @@ async function processAndSendSticker(api, message, mediaSource) {
     }
 
     await convertToWebp(pathSticker, pathWebp);
-    const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
 
-    const stickerData = await getVideoMetadata(pathSticker);
-    const finalUrl = linkUploadZalo[0].fileUrl || linkUploadZalo[0].normalUrl;
+    // Tao anh tinh PNG de lam staticImgUrl hop le cho Zalo (tranh loi hien icon mat cuoi xam)
+    let staticUrl = null;
+    try {
+      const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
+      await execAsync(`"${ffmpegBin}" -y -i "${pathSticker}" -vframes 1 -vf "scale=512:512:force_original_aspect_ratio=decrease" "${pathPng}"`);
+      if (fs.existsSync(pathPng)) {
+        const uploadPng = await api.uploadAttachment([pathPng], message.threadId, message.type);
+        staticUrl = uploadPng?.[0]?.hdUrl || uploadPng?.[0]?.normalUrl || uploadPng?.[0]?.fileUrl || null;
+      }
+    } catch {}
+
+    const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
+    const stickerData = await getVideoMetadata(pathSticker).catch(() => ({ width: 512, height: 512 }));
+    const webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
+    const finalStaticUrl = staticUrl || webpUrl;
 
     await api.sendMessage(
       {
@@ -93,10 +106,10 @@ async function processAndSendSticker(api, message, mediaSource) {
 
     await api.sendCustomSticker(
       message,
-      finalUrl,
-      finalUrl,
-      stickerData.width,
-      stickerData.height
+      finalStaticUrl,
+      webpUrl,
+      stickerData.width || 512,
+      stickerData.height || 512
     );
 
     return true;
@@ -104,8 +117,9 @@ async function processAndSendSticker(api, message, mediaSource) {
     console.error("Lỗi khi xử lý sticker:", error);
     throw error;
   } finally {
-    await deleteFile(pathSticker);
+    if (!isLocalFile) await deleteFile(pathSticker);
     await deleteFile(pathWebp);
+    await deleteFile(pathPng);
   }
 }
 
