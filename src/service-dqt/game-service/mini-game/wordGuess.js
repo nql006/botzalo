@@ -1,29 +1,22 @@
-import { MessageType } from "zlbotdqt";
 import { checkHasActiveGame, getActiveGames } from "./index.js";
 
 const words = [
-  "zalo",
-  "chatbot",
-  "trò chơi",
-  "lập trình",
-  "thông minh nhân tạo",
-  "mạng xã hội",
-  "công nghệ",
-  "internet",
-  "điện thoại",
-  "máy tính",
+  "zalo", "chatbot", "trò chơi", "lập trình", "trí tuệ nhân tạo",
+  "mạng xã hội", "công nghệ", "internet", "điện thoại", "máy tính",
+  "bóng đá", "âm nhạc", "phim ảnh", "du lịch", "cà phê", "trà sữa",
+  "bánh mì", "phở bò", "học sinh", "sinh viên", "mùa xuân", "mùa hè",
+  "hoa sen", "việt nam", "hà nội", "sài gòn", "đà nẵng", "mặt trời",
 ];
 
 function chooseRandomWord() {
-  const randomIndex = Math.floor(Math.random() * words.length);
-  return words[randomIndex];
+  return words[Math.floor(Math.random() * words.length)];
 }
 
 export async function handleWordGuessCommand(api, message, threadId, args) {
   if (args.length > 0 && args[0].toLowerCase() === "cancel") {
     await cancelWordGuessGame(api, message, threadId);
   } else {
-    await startWordGuessGame(api, message,threadId);
+    await startWordGuessGame(api, message, threadId);
   }
 }
 
@@ -32,17 +25,24 @@ export async function startWordGuessGame(api, message, threadId) {
     return;
   }
   const activeGames = getActiveGames();
-
-  // Khởi tạo trò chơi mới
   const word = chooseRandomWord();
-  activeGames.set(threadId, { type: "wordGuess", word: word, attempts: 0 });
+  const masked = word
+    .split(" ")
+    .map((w) => w[0] + "_".repeat(Math.max(0, w.length - 1)))
+    .join(" ");
+
+  activeGames.set(threadId, {
+    type: "wordGuess",
+    game: { word, guesses: 0, maxGuesses: 10 },
+  });
+
   await api.sendMessage(
     {
-      msg: "Trò chơi Đoán Từ đã bắt đầu! Hãy đoán từ có " + word.length + " chữ cái.",
+      msg: `🎮 Trò chơi Đoán Từ bắt đầu!\n🔤 Gợi ý: ${masked} (${word.length} ký tự)\nBạn có tối đa 10 lượt đoán! (Gõ !doantu cancel để hủy)`,
       quote: message,
     },
     threadId,
-    MessageType.GroupMessage
+    message.type
   );
 }
 
@@ -52,27 +52,45 @@ export async function handleWordGuessGame(api, message, threadId) {
 
   const game = activeGames.get(threadId).game;
   const content = message.data.content.trim().toLowerCase();
+  if (!content) return;
+
   game.guesses++;
 
-  if (content === game.word) {
+  if (content === game.word.toLowerCase()) {
     await api.sendMessage(
-      { msg: `Chúc mừng! Bạn đã đoán đúng từ "${game.word}" sau ${game.guesses} lần thử.`, quote: message },
+      {
+        msg: `🎉 Chúc mừng! Bạn đã đoán đúng từ "${game.word}" sau ${game.guesses} lần thử!`,
+        quote: message,
+      },
       threadId,
-      MessageType.GroupMessage
+      message.type
     );
     activeGames.delete(threadId);
-  } else {
-    await api.sendMessage({ msg: "Đoán sai rồi! Hãy thử lại.", quote: message }, threadId, MessageType.GroupMessage);
+    return;
   }
 
-  if (game.guesses >= 10) {
+  if (game.guesses >= game.maxGuesses) {
     await api.sendMessage(
-      { msg: `Trò chơi kết thúc! Từ cần đoán là "${game.word}".`, quote: message },
+      {
+        msg: `⏰ Hết lượt! Từ cần đoán là "${game.word}".`,
+        quote: message,
+      },
       threadId,
-      MessageType.GroupMessage
+      message.type
     );
     activeGames.delete(threadId);
+    return;
   }
+
+  await api.sendMessage(
+    {
+      msg: `❌ Chưa đúng! Còn ${game.maxGuesses - game.guesses} lượt thử.`,
+      quote: message,
+      ttl: 12000,
+    },
+    threadId,
+    message.type
+  );
 }
 
 export async function cancelWordGuessGame(api, message, threadId) {
@@ -81,16 +99,16 @@ export async function cancelWordGuessGame(api, message, threadId) {
     await api.sendMessage(
       { msg: "Không có trò chơi Đoán Từ nào đang diễn ra để hủy.", quote: message },
       threadId,
-      MessageType.GroupMessage
+      message.type
     );
     return;
   }
 
-  const game = activeGames.get(threadId);
+  const game = activeGames.get(threadId).game;
   activeGames.delete(threadId);
   await api.sendMessage(
-    { msg: `Trò chơi Đoán Từ đã bị hủy. Từ cần đoán là: ${game.word}`, quote: message },
+    { msg: `Trò chơi Đoán Từ đã bị hủy. Từ cần đoán là: "${game.word}"`, quote: message },
     threadId,
-    MessageType.GroupMessage
+    message.type
   );
 }

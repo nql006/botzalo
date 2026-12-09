@@ -12,51 +12,40 @@ export async function handleGuessNumberCommand(api, message, threadId, args) {
   const prefix = getGlobalPrefix();
   const activeGames = getActiveGames();
   
-  if (args.length < 1) {
-    await api.sendMessage(
-      { msg: `Sử dụng: ${prefix}doanso [số lớn nhất]`, quote: message },
-      threadId,
-      MessageType.GroupMessage
-    );
-    return;
-  }
-
-  if (args[0].toLowerCase() === "cancel") {
-    if (activeGames.has(threadId)) {
-      activeGames.delete(threadId);
-      await api.sendMessage(
-        { msg: "Trò chơi đoán số đã được hủy bỏ.", quote: message },
-        threadId,
-        MessageType.GroupMessage
-      );
-    } else {
-      await api.sendMessage(
-        { msg: "Không có trò chơi đoán số nào đang diễn ra để hủy bỏ.", quote: message },
-        threadId,
-        MessageType.GroupMessage
-      );
+  let range = 100;
+  if (args.length >= 1) {
+    if (args[0].toLowerCase() === "cancel") {
+      if (activeGames.has(threadId)) {
+        activeGames.delete(threadId);
+        await api.sendMessage(
+          { msg: "Trò chơi đoán số đã được hủy bỏ.", quote: message },
+          threadId,
+          MessageType.GroupMessage
+        );
+      } else {
+        await api.sendMessage(
+          { msg: "Không có trò chơi đoán số nào đang diễn ra để hủy bỏ.", quote: message },
+          threadId,
+          MessageType.GroupMessage
+        );
+      }
+      return;
     }
-    return;
-  }
 
-  let range = parseInt(args[0]);
-  if (isNaN(range) || range < 2) {
-    await api.sendMessage(
-      { msg: "Số lớn nhất phải là một số nguyên lớn hơn hoặc bằng 2.", quote: message },
-      threadId,
-      MessageType.GroupMessage
-    );
-    return;
+    range = parseInt(args[0]);
+    if (isNaN(range) || range < 2) {
+      await api.sendMessage(
+        { msg: `Sử dụng: ${prefix}doanso [số lớn nhất >= 2] (mặc định 100)`, quote: message },
+        threadId,
+        MessageType.GroupMessage
+      );
+      return;
+    }
+    range = Math.max(2, Math.min(1000000, range));
   }
 
   if (await checkHasActiveGame(api, message, threadId)) {
     return;
-  }
-
-  const commandParts = message.data.content.trim().split(" ");
-  range = 1000;
-  if (commandParts.length > 1 && !isNaN(commandParts[1])) {
-    range = Math.max(10, Math.min(1000000, parseInt(commandParts[1])));
   }
 
   const targetNumber = Math.floor(Math.random() * range) + 1;
@@ -96,6 +85,7 @@ export async function handleGuessNumberGame(api, message, threadId, senderId) {
 
   if (guessedNumber === game.targetNumber) {
     await handleCorrectGuess(api, message, threadId, game, senderId);
+    return;
   } else if (guessedNumber < game.targetNumber) {
     await api.sendMessage(
       { msg: "Số bạn đoán nhỏ hơn. Hãy thử lại!", quote: message, ttl: 10000 },
