@@ -65,6 +65,7 @@ import {
   getAntiLinkOptions,
   setAntiLinkOptions,
 } from "../service-dqt/anti-service/anti-link.js";
+import { resetGeminiModel } from "../service-dqt/api-crawl/assistant-ai/gemini.js";
 import { admins, getBotId, getCommandConfig, reloadCommandConfig } from "../index.js";
 import { getGlobalPrefix, setGlobalPrefix } from "../service-dqt/service.js";
 
@@ -458,6 +459,40 @@ export async function startWebServer(api) {
   app.post("/api/bot/restart", requireAuth, (req, res) => {
     res.json({ ok: true, message: "Đang khởi động lại bot..." });
     setTimeout(() => process.exit(0), 600);
+  });
+
+  // --- API Keys (Gemini...) luu rieng tren VPS, khong push len Git ---
+  const API_KEYS_PATH = path.join(process.cwd(), "assets", "web-config", "api-keys.json");
+
+  app.get("/api/keys", requireAuth, (req, res) => {
+    try {
+      let data = {};
+      if (fsSync.existsSync(API_KEYS_PATH)) {
+        data = JSON.parse(fsSync.readFileSync(API_KEYS_PATH, "utf8"));
+      }
+      const hasGemini = Boolean(data.geminiApiKey || process.env.GEMINI_API_KEY);
+      res.json({ ok: true, hasGeminiKey: hasGemini });
+    } catch {
+      res.json({ ok: true, hasGeminiKey: false });
+    }
+  });
+
+  app.post("/api/keys", requireAuth, async (req, res) => {
+    try {
+      let data = {};
+      if (fsSync.existsSync(API_KEYS_PATH)) {
+        data = JSON.parse(await fs.readFile(API_KEYS_PATH, "utf8"));
+      }
+      if (typeof req.body?.geminiApiKey === "string") {
+        data.geminiApiKey = req.body.geminiApiKey.trim();
+      }
+      await fs.mkdir(path.dirname(API_KEYS_PATH), { recursive: true });
+      await fs.writeFile(API_KEYS_PATH, JSON.stringify(data, null, 2), "utf8");
+      resetGeminiModel();
+      res.json({ ok: true, message: "Đã lưu Gemini API Key! Lệnh !gemini có thể dùng ngay lập tức." });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
   });
 
   // --- Anti-Link Allowed Domains & QR/Image Options ---

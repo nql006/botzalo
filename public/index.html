@@ -637,6 +637,18 @@
             </div>
             <button id="savePanelCfgBtn" class="btn"><i class="fas fa-save"></i> Lưu cấu hình Panel</button>
           </div>
+
+          <div class="card" style="max-width:540px;margin-top:16px">
+            <div class="card-header">
+              <h3><i class="fas fa-key" style="color:#10b981"></i> Cấu hình Gemini API Key (cho lệnh !gemini)</h3>
+              <span class="badge" id="geminiKeyStatus">Chưa cấu hình</span>
+            </div>
+            <div class="field">
+              <label>Gemini API Key (lấy miễn phí tại <code>aistudio.google.com/apikey</code>)</label>
+              <input id="cfgGeminiKey" type="password" class="input" placeholder="AIzaSy..." />
+            </div>
+            <button id="saveGeminiKeyBtn" class="btn btn-success"><i class="fas fa-save"></i> Lưu Gemini API Key</button>
+          </div>
         </section>
       </main>
     </div>
@@ -1343,12 +1355,31 @@
     async function loadPanelSettings() {
       try {
         const d = await apiFetch("/api/panel-settings");
-        if (!d.ok) return;
-        document.getElementById("cfgHost").value = d.host || "0.0.0.0";
-        document.getElementById("cfgPort").value = d.port || 3300;
-        document.getElementById("cfgUser").value = d.username || "admin";
+        if (d.ok) {
+          document.getElementById("cfgHost").value = d.host || "0.0.0.0";
+          document.getElementById("cfgPort").value = d.port || 3300;
+          document.getElementById("cfgUser").value = d.username || "admin";
+        }
+        const k = await apiFetch("/api/keys");
+        if (k.ok) {
+          document.getElementById("geminiKeyStatus").textContent = k.hasGeminiKey ? "Đã có Key" : "Chưa cấu hình";
+        }
       } catch {}
     }
+
+    document.getElementById("saveGeminiKeyBtn").onclick = async () => {
+      const geminiApiKey = document.getElementById("cfgGeminiKey").value.trim();
+      if (!geminiApiKey) return toast("Hãy dán Gemini API Key!");
+      const d = await apiFetch("/api/keys", {
+        method: "POST",
+        body: JSON.stringify({ geminiApiKey }),
+      });
+      if (d.ok) {
+        document.getElementById("cfgGeminiKey").value = "";
+        document.getElementById("geminiKeyStatus").textContent = "Đã có Key";
+        toast(d.message);
+      } else toast("Lỗi: " + (d.error || "Không lưu được"));
+    };
     document.getElementById("savePanelCfgBtn").onclick = async () => {
       const d = await apiFetch("/api/panel-settings", {
         method: "POST",

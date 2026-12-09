@@ -64,7 +64,49 @@ const CONFIG = {
 	]
 };
 
+async function searchBingImages(query) {
+	try {
+		const url = `https://www.bing.com/images/async?q=${encodeURIComponent(query)}&first=0&count=35&adlt=moderate`;
+		const response = await axios.get(url, {
+			timeout: 10000,
+			headers: {
+				'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+				'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+			}
+		});
+		const $ = cheerio.load(response.data);
+		const images = [];
+		$('a.iusc').each((_, el) => {
+			try {
+				const mAttr = $(el).attr('m');
+				if (!mAttr) return;
+				const parsed = JSON.parse(mAttr);
+				if (parsed.murl && /^https?:\/\//i.test(parsed.murl)) {
+					images.push(parsed.murl);
+				}
+			} catch {}
+		});
+		if (images.length === 0) {
+			const regex = /murl&quot;:&quot;(https?:\/\/[^&"]+)&quot;/g;
+			let match;
+			while ((match = regex.exec(response.data)) !== null) {
+				images.push(match[1]);
+			}
+		}
+		return [...new Set(images)].slice(0, 25);
+	} catch (error) {
+		console.error('Lỗi khi tìm kiếm ảnh Bing:', error.message);
+		return [];
+	}
+}
+
 async function searchGoogleImages(query) {
+	// Ưu tiên Bing Images (ổn định, không bị Google chặn HTML/JS)
+	const bingImages = await searchBingImages(query);
+	if (bingImages.length > 0) {
+		return bingImages;
+	}
+
 	try {
 		const params = new URLSearchParams({
 			q: query,
@@ -75,6 +117,7 @@ async function searchGoogleImages(query) {
 		const url = `https://www.google.com/search?${params.toString()}`;
 
 		const response = await axios.get(url, {
+			timeout: 10000,
 			headers: {
 				'User-Agent': CONFIG.headers.userAgent
 			}
@@ -87,27 +130,11 @@ async function searchGoogleImages(query) {
 			const scriptContent = $(element).html();
 			if (scriptContent) {
 				try {
-					// Tìm chuỗi base64 và mảng ii trong script
-					//   const base64Match = scriptContent.match(/var\s+s\s*=\s*'(data:image\/[^']+)'/);
-					//   const iiMatch = scriptContent.match(/var\s+ii\s*=\s*(\[[^\]]+\])/);
-
-					//   if (base64Match && base64Match[1] && iiMatch && iiMatch[1]) {
-					//     const base64Data = base64Match[1];
-					//     // Parse mảng ii và kiểm tra số phần tử
-					//     const ii = JSON.parse(iiMatch[1].replace(/'/g, '"'));
-
-					//     // Chỉ lấy ảnh nếu mảng ii có đúng 1 phần tử và kích thước > 100KB
-					//     if (Array.isArray(ii) && ii.length === 1) {
-					//       images.push(base64Data);
-					//     }
-					//   }
-
 					const startMatch = scriptContent.indexOf('var m={');
 					if (startMatch !== -1) {
 						const endMatch = scriptContent.indexOf('var a=m;', startMatch);
 						if (endMatch !== -1) {
 							const mContent = scriptContent.substring(startMatch + 6, endMatch).trim();
-
 							const matches = mContent.match(/\["(https:\/\/[^"]+)",\s*(\d+),\s*(\d+)\]/g);
 							if (matches) {
 								matches.forEach(match => {
@@ -126,7 +153,7 @@ async function searchGoogleImages(query) {
 
 		return images.slice(0, 20);
 	} catch (error) {
-		console.error('Lỗi khi tìm kiếm ảnh Google:', error);
+		console.error('Lỗi khi tìm kiếm ảnh Google:', error.message);
 		return [];
 	}
 }

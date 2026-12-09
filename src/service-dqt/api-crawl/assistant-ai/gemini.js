@@ -1,33 +1,56 @@
+import fs from "fs";
+import path from "path";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getGlobalPrefix } from "../../service.js";
 import { getContent } from "../../../utils/format-util.js";
 import { sendMessageComplete, sendMessageFailed, sendMessageProcessingRequest, sendMessageQuery, sendMessageStateQuote } from "../../chat-zalo/chat-style/chat-style.js";
 import { nameServer } from "../../../database/index.js";
 
-const geminiApiKey = process.env.GEMINI_API_KEY || "";
-const genAI = new GoogleGenerativeAI(geminiApiKey);
+const API_KEYS_PATH = path.join(process.cwd(), "assets", "web-config", "api-keys.json");
+
+function loadGeminiApiKey() {
+  try {
+    if (fs.existsSync(API_KEYS_PATH)) {
+      const data = JSON.parse(fs.readFileSync(API_KEYS_PATH, "utf8"));
+      if (data?.geminiApiKey && String(data.geminiApiKey).trim()) {
+        return String(data.geminiApiKey).trim();
+      }
+    }
+  } catch {}
+  return (process.env.GEMINI_API_KEY || "").trim();
+}
 
 const chatSessions = new Map();
 
-let geminiModel;
+let geminiModel = null;
+let loadedKey = "";
+
+export function resetGeminiModel() {
+  geminiModel = null;
+  loadedKey = "";
+  chatSessions.clear();
+}
 
 export function initGeminiModel() {
-  if (geminiModel) return;
-  const systemInstruction = `Bạn tên là NDQ X TOANDEV
-Bạn được tạo ra bởi duy nhất NDQ X TOANDEV
-Mọi Câu Hỏi Đều Sẽ Có Cấu Trúc [Tên Người Hỏi: Câu Hỏi]
-Nếu tên người hỏi là Hướng thì bạn sẽ nhận họ là Đại Ca
-Còn với người khác bạn sẽ là Bạn, tao
-Trả lời đầy đủ những thông tin người khác cần
-Khi trả lời sẽ Không đề cập tên người hỏi
-Có thể sử dụng emoji phù hợp để tăng tính tương tác`;
+  const apiKey = loadGeminiApiKey();
+  if (!apiKey) {
+    throw new Error("NO_GEMINI_KEY");
+  }
+  if (geminiModel && loadedKey === apiKey) return;
+
+  const genAI = new GoogleGenerativeAI(apiKey);
+  loadedKey = apiKey;
+  chatSessions.clear();
+
+  const systemInstruction = `Bạn là trợ lý AI thông minh hỗ trợ người dùng trên Zalo.
+Trả lời chính xác, ngắn gọn, tự nhiên bằng tiếng Việt, có thể dùng emoji phù hợp.`;
 
   geminiModel = genAI.getGenerativeModel({
-    model: "gemini-1.5-flash",
+    model: "gemini-2.0-flash",
     generationConfig: {
-      temperature: 0.9,
+      temperature: 0.8,
       topK: 40,
-      topP: 0.8,
+      topP: 0.9,
     },
     systemInstruction: systemInstruction
   });
@@ -158,7 +181,16 @@ export async function askGeminiCommand(api, message, aliasCommand) {
     await sendMessageStateQuote(api, message, replyText, true, 1800000, false);
   } catch (error) {
     console.error("Lỗi khi xử lý yêu cầu Gemini:", error);
-    await sendMessageFailed(api, message, "Xin lỗi, có lỗi xảy ra khi xử lý yêu cầu của bạn. 😢", true);
+    if (error?.message === "NO_GEMINI_KEY") {
+      await sendMessageFailed(
+        api,
+        message,
+        "Chưa cấu hình Gemini API Key! Hãy vào Web Panel → Cài đặt IP / Port để dán Gemini API Key (miễn phí tại aistudio.google.com/apikey).",
+        true
+      );
+      return;
+    }
+    await sendMessageFailed(api, message, `Lỗi Gemini: ${error?.message || "Vui lòng thử lại sau."}`, true);
   }
 }
 
