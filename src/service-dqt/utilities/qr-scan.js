@@ -21,7 +21,23 @@ export async function scanQRCode(imageUrl) {
     ctx.drawImage(image, 0, 0);
     const imageData = ctx.getImageData(0, 0, image.width, image.height);
 
-    const code = jsQR(imageData.data, imageData.width, imageData.height);
+    let code = jsQR(imageData.data, imageData.width, imageData.height, {
+      inversionAttempts: "attemptBoth",
+    });
+
+    // Neu anh qua lon va chua quet ra QR, thu thu nho ve toi da 1000px de quet lai
+    if (!code && Math.max(image.width, image.height) > 1000) {
+      const scale = 1000 / Math.max(image.width, image.height);
+      const w = Math.max(1, Math.round(image.width * scale));
+      const h = Math.max(1, Math.round(image.height * scale));
+      const smallCanvas = createCanvas(w, h);
+      const smallCtx = smallCanvas.getContext("2d");
+      smallCtx.drawImage(image, 0, 0, w, h);
+      const smallData = smallCtx.getImageData(0, 0, w, h);
+      code = jsQR(smallData.data, smallData.width, smallData.height, {
+        inversionAttempts: "attemptBoth",
+      });
+    }
 
     if (!code) {
       return {

@@ -9,8 +9,60 @@ import { isInWhiteList } from "./white-list.js";
 import { removeMention } from "../../utils/format-util.js";
 import { getAntiState, updateAntiConfig } from "./index.js";
 import { scanQRCode } from "../utilities/qr-scan.js";
+import { imageBufferCache } from "../../utils/image-buffer-cache.js";
+import { createWorker } from "tesseract.js";
 
 const DEFAULT_ALLOWED_DOMAINS = ["drive.google.com", "mediafire.com"];
+const DEFAULT_ANTILINK_OPTIONS = {
+  blockInvalidQrLink: true,      // Xoa anh chua QR link khong hop le
+  blockAllQrImage: true,         // Xoa moi anh co chua ma QR
+  blockImageWithInvalidLink: true, // Xoa anh co in link khong hop le (OCR + caption)
+};
+
+let ocrWorkerPromise = null;
+async function getOcrWorker() {
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = createWorker("eng").catch((err) => {
+      ocrWorkerPromise = null;
+      throw err;
+    });
+  }
+  return ocrWorkerPromise;
+}
+
+async function extractTextFromImage(imageUrl) {
+  try {
+    const buffer = await imageBufferCache.getBuffer(imageUrl);
+    const worker = await getOcrWorker();
+    const { data } = await worker.recognize(buffer);
+    return String(data?.text || "");
+  } catch (err) {
+    console.error("Lỗi OCR ảnh Anti-Link:", err.message);
+    return "";
+  }
+}
+
+export function getAntiLinkOptions() {
+  const antiState = getAntiState();
+  if (!antiState.data.antiLinkOptions || typeof antiState.data.antiLinkOptions !== "object") {
+    antiState.data.antiLinkOptions = { ...DEFAULT_ANTILINK_OPTIONS };
+    antiState.hasChanges = true;
+  }
+  return { ...DEFAULT_ANTILINK_OPTIONS, ...antiState.data.antiLinkOptions };
+}
+
+export async function setAntiLinkOptions(opts) {
+  const antiState = getAntiState();
+  const current = getAntiLinkOptions();
+  antiState.data.antiLinkOptions = {
+    blockInvalidQrLink: opts?.blockInvalidQrLink !== undefined ? Boolean(opts.blockInvalidQrLink) : current.blockInvalidQrLink,
+    blockAllQrImage: opts?.blockAllQrImage !== undefined ? Boolean(opts.blockAllQrImage) : current.blockAllQrImage,
+    blockImageWithInvalidLink: opts?.blockImageWithInvalidLink !== undefined ? Boolean(opts.blockImageWithInvalidLink) : current.blockImageWithInvalidLink,
+  };
+  antiState.hasChanges = true;
+  await updateAntiConfig();
+  return antiState.data.antiLinkOptions;
+}
 
 export function getAllowedLinkDomains() {
   const antiState = getAntiState();
@@ -237,11 +289,41 @@ async function handleLinkMessage(
   }
 
   if (!isDeleteLink && isImage) {
+    const antiLinkOpts = getAntiLinkOptions();
     const linkImage = message.data?.content?.href;
-    if (linkImage) {
-      const result = await scanQRCode(linkImage);
-      if (result.success) {
-        if (hasDisallowedLink(result.data.content, allowedDomains)) {
+    const captionText = typeof rawContent?.title === "string" ? rawContent.title : "";
+
+    // 1. Kiem tra caption dinh kem anh co link khong hop le khong
+    if (antiLinkOpts.blockImageWithInvalidLink && captionText && hasDisallowedLink(captionText, allowedDomains)) {
+      await api.deleteMessage(message, false).catch(console.error);
+      isDeleteLink = true;
+    }
+
+    if (!isDeleteLink && linkImage) {
+      // 2. Quet ma QR trong anh
+      if (antiLinkOpts.blockAllQrImage || antiLinkOpts.blockInvalidQrLink) {
+        const qrResult = await scanQRCode(linkImage);
+        if (qrResult.success) {
+          const qrContent = qrResult.data?.content || "";
+          const qrIsDisallowedLink = hasDisallowedLink(qrContent, allowedDomains);
+
+          if (antiLinkOpts.blockAllQrImage) {
+            // Xoa moi anh co chua ma QR (tru khi la link trong whitelist neu muon, con lai xoa het)
+            if (!qrContent || !isUrlAllowed(qrContent, allowedDomains)) {
+              await api.deleteMessage(message, false).catch(console.error);
+              isDeleteLink = true;
+            }
+          } else if (antiLinkOpts.blockInvalidQrLink && qrIsDisallowedLink) {
+            await api.deleteMessage(message, false).catch(console.error);
+            isDeleteLink = true;
+          }
+        }
+      }
+
+      // 3. Quet chu trong anh bang OCR xem co in link khong hop le khong
+      if (!isDeleteLink && antiLinkOpts.blockImageWithInvalidLink) {
+        const ocrText = await extractTextFromImage(linkImage);
+        if (ocrText && hasDisallowedLink(ocrText, allowedDomains)) {
           await api.deleteMessage(message, false).catch(console.error);
           isDeleteLink = true;
         }

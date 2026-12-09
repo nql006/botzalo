@@ -324,7 +324,18 @@
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
               <input id="allowedDomainsInput" class="input" style="flex:1;min-width:260px" placeholder="drive.google.com, mediafire.com, docs.google.com..." />
-              <button id="saveAllowedDomainsBtn" class="btn btn-sm"><i class="fas fa-save"></i> Lưu danh sách cho phép</button>
+              <button id="saveAllowedDomainsBtn" class="btn btn-sm"><i class="fas fa-save"></i> Lưu cấu hình Anti-Link</button>
+            </div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:13px">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="optBlockInvalidQrLink" checked /> Xóa QR link không hợp lệ
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="optBlockAllQrImage" checked /> Xóa mọi ảnh có chứa mã QR
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input type="checkbox" id="optBlockImageInvalidLink" checked /> Xóa ảnh có in link không hợp lệ (OCR)
+              </label>
             </div>
             <div style="font-size:12px;color:var(--muted);margin-top:6px">
               Ngăn cách bằng dấu phẩy. Khi bật <strong>Chống Link</strong>, chỉ các tên miền trong ô này được phép gửi; mọi link khác (nhóm Zalo <code>zalo.me/g/...</code>, link lạ...) sẽ tự động bị xóa!
@@ -1288,12 +1299,17 @@
       if (e.key === "Enter") sendInboxReply();
     });
 
-    // Anti-Link Allowed Domains
+    // Anti-Link Allowed Domains & QR/Image Options
     async function loadAllowedDomains() {
       try {
         const d = await apiFetch("/api/antilink/domains");
         if (d.ok && Array.isArray(d.domains)) {
           document.getElementById("allowedDomainsInput").value = d.domains.join(", ");
+        }
+        if (d.ok && d.options) {
+          document.getElementById("optBlockInvalidQrLink").checked = d.options.blockInvalidQrLink !== false;
+          document.getElementById("optBlockAllQrImage").checked = d.options.blockAllQrImage !== false;
+          document.getElementById("optBlockImageInvalidLink").checked = d.options.blockImageWithInvalidLink !== false;
         }
       } catch {}
     }
@@ -1301,9 +1317,14 @@
     document.getElementById("saveAllowedDomainsBtn").onclick = async () => {
       const raw = document.getElementById("allowedDomainsInput").value || "";
       const domains = raw.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean);
+      const options = {
+        blockInvalidQrLink: document.getElementById("optBlockInvalidQrLink").checked,
+        blockAllQrImage: document.getElementById("optBlockAllQrImage").checked,
+        blockImageWithInvalidLink: document.getElementById("optBlockImageInvalidLink").checked,
+      };
       const d = await apiFetch("/api/antilink/domains", {
         method: "POST",
-        body: JSON.stringify({ domains }),
+        body: JSON.stringify({ domains, options }),
       });
       if (d.ok) {
         document.getElementById("allowedDomainsInput").value = d.domains.join(", ");

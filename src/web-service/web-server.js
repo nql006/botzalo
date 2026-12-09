@@ -59,7 +59,12 @@ import {
 import { MessageType } from "../api-zalo/models/Message.js";
 import { sendBulkMessage, stopBulkMessage } from "./bulk-message.js";
 import { changeStatusConfig } from "./change-status-config.js";
-import { getAllowedLinkDomains, setAllowedLinkDomains } from "../service-dqt/anti-service/anti-link.js";
+import {
+  getAllowedLinkDomains,
+  setAllowedLinkDomains,
+  getAntiLinkOptions,
+  setAntiLinkOptions,
+} from "../service-dqt/anti-service/anti-link.js";
 import { admins, getBotId, getCommandConfig, reloadCommandConfig } from "../index.js";
 import { getGlobalPrefix, setGlobalPrefix } from "../service-dqt/service.js";
 
@@ -455,9 +460,13 @@ export async function startWebServer(api) {
     setTimeout(() => process.exit(0), 600);
   });
 
-  // --- Anti-Link Allowed Domains ---
+  // --- Anti-Link Allowed Domains & QR/Image Options ---
   app.get("/api/antilink/domains", requireAuth, (req, res) => {
-    res.json({ ok: true, domains: getAllowedLinkDomains() });
+    res.json({
+      ok: true,
+      domains: getAllowedLinkDomains(),
+      options: getAntiLinkOptions(),
+    });
   });
 
   // --- Hop thu / Tra loi tin nhan rieng voi Bot ---
@@ -540,9 +549,17 @@ export async function startWebServer(api) {
 
   app.post("/api/antilink/domains", requireAuth, async (req, res) => {
     try {
-      const domains = Array.isArray(req.body?.domains) ? req.body.domains : [];
-      const saved = await setAllowedLinkDomains(domains);
-      res.json({ ok: true, domains: saved, message: "Đã lưu danh sách link được phép!" });
+      const domains = Array.isArray(req.body?.domains) ? req.body.domains : getAllowedLinkDomains();
+      const savedDomains = await setAllowedLinkDomains(domains);
+      const savedOptions = req.body?.options
+        ? await setAntiLinkOptions(req.body.options)
+        : getAntiLinkOptions();
+      res.json({
+        ok: true,
+        domains: savedDomains,
+        options: savedOptions,
+        message: "Đã lưu cấu hình Anti-Link!",
+      });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message });
     }
