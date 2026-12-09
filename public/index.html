@@ -417,7 +417,7 @@
             <div class="table-wrap">
               <table>
                 <thead>
-                  <tr><th>Lệnh</th><th>Quyền</th><th>Mô tả</th><th>Trạng thái</th></tr>
+                  <tr><th>Lệnh</th><th>Quyền</th><th>Cách dùng</th><th>Mô tả</th><th>Trạng thái</th></tr>
                 </thead>
                 <tbody id="cmdTableBody"></tbody>
               </table>
@@ -874,20 +874,34 @@
     }
     function renderCommands() {
       const q = (document.getElementById("cmdSearch").value || "").toLowerCase();
-      const list = allCommands.filter(
-        (c) => (c.name || "").toLowerCase().includes(q) || (c.description || "").toLowerCase().includes(q)
-      );
-      document.getElementById("cmdTableBody").innerHTML = list.map((c) => `
+      const list = allCommands.filter((c) => {
+        const usage = (c.syntax || currentPrefix + c.name).replace(/\{p\}/g, currentPrefix);
+        const aliases = Array.isArray(c.alias) ? c.alias.join(" ") : "";
+        return (
+          (c.name || "").toLowerCase().includes(q) ||
+          aliases.toLowerCase().includes(q) ||
+          usage.toLowerCase().includes(q) ||
+          (c.description || "").toLowerCase().includes(q)
+        );
+      });
+      document.getElementById("cmdTableBody").innerHTML = list.map((c) => {
+        const usage = (c.syntax || currentPrefix + c.name).replace(/\{p\}/g, currentPrefix);
+        const aliasHtml = Array.isArray(c.alias) && c.alias.length
+          ? `<div style="font-size:11px;color:var(--muted);margin-top:3px">Alias: ${c.alias.map((a) => escapeHtml(currentPrefix + a)).join(", ")}</div>`
+          : "";
+        return `
         <tr>
-          <td><code>${escapeHtml(currentPrefix + c.name)}</code></td>
+          <td><code>${escapeHtml(currentPrefix + c.name)}</code>${aliasHtml}</td>
           <td><code>${escapeHtml(c.permission || "all")}</code></td>
+          <td><code style="white-space:pre-wrap;display:inline-block">${escapeHtml(usage)}</code></td>
           <td>${escapeHtml(c.description || "")}</td>
           <td>
             <button class="pill-toggle ${c.active !== false ? "on" : ""}" onclick="toggleCommand('${c.name}', ${c.active === false})">
               ${c.active !== false ? "Đang Bật" : "Đang Tắt"}
             </button>
           </td>
-        </tr>`).join("");
+        </tr>`;
+      }).join("");
     }
     window.toggleCommand = async (name, active) => {
       const d = await apiFetch("/api/commands/toggle", {
