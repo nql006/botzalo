@@ -35,8 +35,14 @@ export const changeStatusConfig = async ({ api, groupId, groupName, command, isA
     case "welcomeGroup":
       groupSettings[groupId].welcomeGroup = isActive;
       break;
+    case "welcomeImage":
+      groupSettings[groupId].welcomeImage = isActive;
+      break;
     case "byeGroup":
       groupSettings[groupId].byeGroup = isActive;
+      break;
+    case "byeImage":
+      groupSettings[groupId].byeImage = isActive;
       break;
     case "activeGame":
       groupSettings[groupId].activeGame = isActive;

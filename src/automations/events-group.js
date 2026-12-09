@@ -33,8 +33,13 @@ export async function gruopEvents(api, event) {
 
   const groupSettings = readGroupSettings();
   const threadSettings = groupSettings[threadId] || {};
-  if ((type === GroupEventType.JOIN && !threadSettings.welcomeGroup) 
-    || (type === GroupEventType.LEAVE && !threadSettings.byeGroup)) {
+  const isJoinEvent = type === GroupEventType.JOIN;
+  const isLeaveLikeEvent =
+    type === GroupEventType.LEAVE ||
+    type === GroupEventType.REMOVE_MEMBER ||
+    type === GroupEventType.BLOCK_MEMBER;
+
+  if ((isJoinEvent && !threadSettings.welcomeGroup) || (isLeaveLikeEvent && !threadSettings.byeGroup)) {
     return;
   }
 
@@ -48,7 +53,7 @@ export async function gruopEvents(api, event) {
       const userActionName = userActionInfo.name;
       const isAdminBot = isAdmin(userId, threadId);
 
-      let imagePath;
+      let imagePath = null;
       let messageText = "";
 
       switch (type) {
@@ -58,31 +63,47 @@ export async function gruopEvents(api, event) {
 
         case GroupEventType.JOIN:
           if (threadSettings.welcomeGroup) {
-            imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName, isAdminBot);
+            if (threadSettings.welcomeImage) {
+              imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName, isAdminBot);
+            } else {
+              messageText = `👋 Chào mừng ${userInfo.name} đã tham gia nhóm ${groupName}!`;
+            }
           }
           break;
 
         case GroupEventType.LEAVE:
           if (idBot !== idAction && threadSettings.byeGroup) {
-            imagePath = await cv.createGoodbyeImage(userInfo, groupName, groupType, isAdminBot);
+            if (threadSettings.byeImage) {
+              imagePath = await cv.createGoodbyeImage(userInfo, groupName, groupType, isAdminBot);
+            } else {
+              messageText = `👋 Tạm biệt ${userInfo.name} đã rời khỏi nhóm ${groupName}.`;
+            }
           }
           break;
 
         case GroupEventType.REMOVE_MEMBER:
-          if (idBot !== idAction) {
+          if (idBot !== idAction && threadSettings.byeGroup) {
             if (!blockedMembers.has(userId)) {
               await new Promise((resolve) => setTimeout(resolve, BLOCK_CHECK_TIMEOUT));
               if (!blockedMembers.has(userId)) {
-                imagePath = await cv.createKickImage(userInfo, groupName, groupType, userInfo.genderId, userActionName, isAdminBot);
+                if (threadSettings.byeImage) {
+                  imagePath = await cv.createKickImage(userInfo, groupName, groupType, userInfo.genderId, userActionName, isAdminBot);
+                } else {
+                  messageText = `🚫 ${userInfo.name} đã bị ${userActionName} mời khỏi nhóm ${groupName}.`;
+                }
               }
             }
           }
           break;
 
         case GroupEventType.BLOCK_MEMBER:
-          if (idBot !== idAction) {
+          if (idBot !== idAction && threadSettings.byeGroup) {
             blockedMembers.set(userId, Date.now());
-            imagePath = await cv.createBlockImage(userInfo, groupName, groupType, userInfo.genderId, userActionName, isAdminBot);
+            if (threadSettings.byeImage) {
+              imagePath = await cv.createBlockImage(userInfo, groupName, groupType, userInfo.genderId, userActionName, isAdminBot);
+            } else {
+              messageText = `⛔ ${userInfo.name} đã bị ${userActionName} chặn khỏi nhóm ${groupName}.`;
+            }
             setTimeout(() => {
               blockedMembers.delete(userId);
             }, 1000);
@@ -93,9 +114,9 @@ export async function gruopEvents(api, event) {
           return;
       }
 
-      if (imagePath) {
+      if (imagePath || messageText) {
         await sendGroupMessage(api, threadId, imagePath, messageText);
-        await cv.clearImagePath(imagePath);
+        if (imagePath) await cv.clearImagePath(imagePath);
       }
     } else if (type === GroupEventType.JOIN && updateMembers.length > 1 && threadSettings.welcomeGroup) {
       const userActionInfo = await getUserInfoData(api, idAction);
@@ -104,9 +125,13 @@ export async function gruopEvents(api, event) {
         const userId = user.id;
         const userInfo = await getUserInfoData(api, userId);
 
-        const imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName);
-        await sendGroupMessage(api, threadId, imagePath, "");
-        await cv.clearImagePath(imagePath);
+        if (threadSettings.welcomeImage) {
+          const imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName);
+          await sendGroupMessage(api, threadId, imagePath, "");
+          await cv.clearImagePath(imagePath);
+        } else {
+          await sendGroupMessage(api, threadId, null, `👋 Chào mừng ${userInfo.name} đã tham gia nhóm ${groupName}!`);
+        }
       }
     }
   } else {
