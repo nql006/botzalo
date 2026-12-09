@@ -31,6 +31,9 @@ import { logMessageToFile, readGroupSettings } from "../utils/io-json.js";
 import { canvasTest, superCheckBox, testFutureGroup, testFutureUser } from "./ndq-test.js";
 import { antiNude } from "../service-dqt/anti-service/anti-nude/anti-nude.js";
 import { isUserBlocked } from "../commands/bot-manager/group-manage.js";
+import { callGeminiAPI } from "../service-dqt/api-crawl/assistant-ai/gemini.js";
+import { removeMention } from "../utils/format-util.js";
+import { getGlobalPrefix } from "../service-dqt/service.js";
 
 const userLastMessageTime = new Map();
 const COOLDOWN_TIME = 1000;
@@ -233,7 +236,53 @@ export async function messagesUser(api, message) {
           );
         }
         if (!isSelf) {
-          await handleChatBot(api, message, threadId, groupSettings, nameGroup, numberHandleCommand === 2);
+          // Neu "Tuong tac voi thanh vien" (activeBot) dang bat va nguoi dung @tag Bot -> Bot tra loi
+          const mentions = message.data.mentions || [];
+          const isBotMentioned =
+            Array.isArray(mentions) && mentions.some((m) => String(m.uid) === String(idBot));
+          if (
+            groupSettings[threadId].activeBot === true &&
+            numberHandleCommand === -1 &&
+            isBotMentioned
+          ) {
+            const promptText = removeMention(message).trim();
+            const prefix = getGlobalPrefix();
+            if (!promptText) {
+              await api.sendMessage(
+                {
+                  msg: `👋 Dạ, có chuyện gì thế ${senderName}? Nhắn câu hỏi kèm tag mình hoặc gõ ${prefix}help để xem danh sách lệnh nhé!`,
+                  quote: message,
+                  mentions: [MessageMention(senderId, senderName.length, "👋 Dạ, có chuyện gì thế ".length)],
+                },
+                threadId,
+                message.type
+              );
+            } else {
+              let replyText = "";
+              try {
+                replyText = await callGeminiAPI(api, message, `${senderName}: ${promptText}`, senderId);
+              } catch (aiErr) {
+                if (aiErr?.message === "NO_GEMINI_KEY") {
+                  replyText = `Chào ${senderName}! Mình đã nghe bạn nói "${promptText}". (Để mình trả lời thông minh bằng AI, Admin hãy thêm Gemini API Key trong Web Panel → Cài đặt IP / Port nhé!)`;
+                } else {
+                  replyText = `Xin lỗi ${senderName}, hiện tại mình hơi bận nên chưa trả lời được câu này. Thử lại sau nhé! 😅`;
+                }
+              }
+              if (replyText) {
+                await api.sendMessage(
+                  {
+                    msg: `${senderName} ${replyText}`,
+                    quote: message,
+                    mentions: [MessageMention(senderId, senderName.length, 0)],
+                  },
+                  threadId,
+                  message.type
+                );
+              }
+            }
+          } else {
+            await handleChatBot(api, message, threadId, groupSettings, nameGroup, numberHandleCommand === 2);
+          }
         }
       }
 
