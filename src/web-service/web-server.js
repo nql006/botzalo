@@ -442,48 +442,108 @@ export async function startWebServer(api) {
     }
   });
 
+  let stopFriendJob = false;
+  let friendJobRunning = false;
+
+  app.post("/api/friend/stop", requireAuth, (req, res) => {
+    stopFriendJob = true;
+    res.json({ ok: true, message: "Đã gửi lệnh dừng kết bạn." });
+  });
+
   app.post("/api/friend/send-request", requireAuth, async (req, res) => {
     try {
-      const { targets, message = "Xin chào, mình kết bạn nhé!", delayMs = 2000 } = req.body || {};
+      if (friendJobRunning) {
+        return res.status(409).json({ ok: false, error: "Đang có tiến trình gửi kết bạn chạy. Hãy bấm Dừng trước!" });
+      }
+      const { targets, message = "Xin chào, mình kết bạn nhé!", delayMs = 3000 } = req.body || {};
       if (!Array.isArray(targets) || targets.length === 0) {
         return res.status(400).json({ ok: false, error: "Danh sách UID/SĐT trống." });
       }
+      const cleanTargets = targets.map((s) => String(s || "").trim()).filter(Boolean);
+      if (!cleanTargets.length) {
+        return res.status(400).json({ ok: false, error: "Danh sách UID/SĐT trống." });
+      }
       const msgText = String(message || "Xin chào, mình kết bạn nhé!").trim();
-      const safeDelay = Math.max(800, Math.min(Number(delayMs) || 2000, 30000));
+      const safeDelay = Math.max(800, Math.min(Number(delayMs) || 3000, 30000));
       const botUid = String(getBotId());
 
-      const results = [];
-      let successCount = 0;
-      let failCount = 0;
+      stopFriendJob = false;
+      friendJobRunning = true;
 
-      for (let i = 0; i < targets.length; i++) {
-        const raw = String(targets[i] || "").trim();
-        if (!raw) continue;
+      // Tra ve ngay lap tuc va phat tien do realtime qua Socket.IO de khong bi timeout HTTP
+      res.json({ ok: true, started: true, total: cleanTargets.length });
+
+      (async () => {
+        let successCount = 0;
+        let failCount = 0;
         try {
-          let uid = raw;
-          if (/^(0\d{9}|84\d{9})$/.test(raw)) {
-            const found = await api.findUser(raw);
-            uid = found?.uid || found?.userId || found?.id;
-            if (!uid) throw new Error(`Không tìm thấy Zalo cho SĐT ${raw}`);
-          }
-          uid = String(uid);
-          if (uid === botUid) {
-            results.push({ target: raw, uid, ok: false, error: "Bỏ qua (chính là nick Bot)" });
-            failCount++;
-            continue;
-          }
-          await api.sendFriendRequest(uid, msgText);
-          results.push({ target: raw, uid, ok: true, message: "Đã gửi lời mời kết bạn" });
-          successCount++;
-        } catch (err) {
-          results.push({ target: raw, ok: false, error: err.message });
-          failCount++;
-        }
-        if (i < targets.length - 1) await sleepMs(safeDelay);
-      }
+          for (let i = 0; i < cleanTargets.length; i++) {
+            if (stopFriendJob) {
+              io.emit("friendReqProgress", {
+                done: true,
+                stopped: true,
+                successCount,
+                failCount,
+                total: cleanTargets.length,
+                line: `[DỪNG] Đã dừng tại ${i}/${cleanTargets.length}. Thành công: ${successCount} | Thất bại: ${failCount}`,
+              });
+              return;
+            }
 
-      res.json({ ok: true, successCount, failCount, results });
+            const raw = cleanTargets[i];
+            try {
+              let uid = raw;
+              const digits = raw.replace(/^\+/, "").replace(/\s+/g, "");
+              if (/^(0\d{9}|84\d{9})$/.test(digits)) {
+                const found = await api.findUser(digits);
+                uid = found?.uid || found?.userId || found?.id;
+                if (!uid) throw new Error(`Không tìm thấy Zalo cho SĐT ${raw}`);
+              }
+              uid = String(uid);
+              if (uid === botUid) {
+                failCount++;
+                io.emit("friendReqProgress", {
+                  index: i + 1,
+                  total: cleanTargets.length,
+                  ok: false,
+                  line: `[${i + 1}/${cleanTargets.length}] [BỎ QUA] ${raw} -> Chính là nick Bot`,
+                });
+                continue;
+              }
+              await api.sendFriendRequest(uid, msgText);
+              successCount++;
+              io.emit("friendReqProgress", {
+                index: i + 1,
+                total: cleanTargets.length,
+                ok: true,
+                line: `[${i + 1}/${cleanTargets.length}] [OK] ${raw} (${uid}) -> Đã gửi lời mời kết bạn`,
+              });
+            } catch (err) {
+              failCount++;
+              io.emit("friendReqProgress", {
+                index: i + 1,
+                total: cleanTargets.length,
+                ok: false,
+                line: `[${i + 1}/${cleanTargets.length}] [LỖI] ${raw} -> ${err.message}`,
+              });
+            }
+            if (i < cleanTargets.length - 1 && !stopFriendJob) await sleepMs(safeDelay);
+          }
+
+          io.emit("friendReqProgress", {
+            done: true,
+            successCount,
+            failCount,
+            total: cleanTargets.length,
+            line: `\n=== HOÀN TẤT: Thành công ${successCount} | Thất bại ${failCount} ===`,
+          });
+        } finally {
+          friendJobRunning = false;
+          stopFriendJob = false;
+        }
+      })();
     } catch (error) {
+      friendJobRunning = false;
       res.status(500).json({ ok: false, error: error.message });
     }
   });

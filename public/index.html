@@ -322,7 +322,10 @@
                   <input id="friendDelayInput" type="number" class="input" value="3" min="1" />
                 </div>
               </div>
-              <button id="sendFriendReqBtn" class="btn btn-success"><i class="fas fa-paper-plane"></i> Gửi Kết Bạn</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button id="sendFriendReqBtn" class="btn btn-success"><i class="fas fa-paper-plane"></i> Gửi Kết Bạn</button>
+                <button id="stopFriendReqBtn" class="btn btn-danger"><i class="fas fa-stop"></i> Dừng</button>
+              </div>
               <pre id="friendReqLog" style="margin-top:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:12px;color:#93c5fd;max-height:180px;overflow:auto;white-space:pre-wrap">Chưa gửi yêu cầu nào.</pre>
             </div>
 
@@ -657,6 +660,16 @@
       });
       socket.on("messageSent", (msg) => toast(msg));
       socket.on("error", (msg) => toast("Lỗi: " + msg));
+      socket.on("friendReqProgress", (ev) => {
+        const logEl = document.getElementById("friendReqLog");
+        if (ev.line) {
+          logEl.textContent += "\n" + ev.line;
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        if (ev.done) {
+          toast(`Kết bạn xong: ${ev.successCount} thành công, ${ev.failCount} thất bại`);
+        }
+      });
 
       socket.on("newMessage", (m) => {
         const feed = document.getElementById("logFeed");
@@ -1114,14 +1127,26 @@
       }
     };
 
+    document.getElementById("stopFriendReqBtn").onclick = async () => {
+      const d = await apiFetch("/api/friend/stop", { method: "POST" });
+      toast(d.message || "Đã yêu cầu dừng gửi kết bạn");
+    };
+
     document.getElementById("sendFriendReqBtn").onclick = async () => {
-      const raw = document.getElementById("friendTargetsInput").value.trim();
-      const targets = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-      if (!targets.length) return toast("Nhập ít nhất 1 UID hoặc SĐT!");
+      let raw = document.getElementById("friendTargetsInput").value.trim();
+      if (!raw && selectedMemberUids.size > 0) {
+        raw = [...selectedMemberUids].join("\n");
+        document.getElementById("friendTargetsInput").value = raw;
+      }
+      const targets = raw.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean);
+      const logEl = document.getElementById("friendReqLog");
+      if (!targets.length) {
+        logEl.textContent = "Chưa có UID/SĐT nào. Hãy nhập vào ô trên hoặc tick chọn thành viên ở bảng Quét thành viên!";
+        return toast("Nhập ít nhất 1 UID hoặc SĐT!");
+      }
       const message = document.getElementById("friendMsgInput").value.trim();
       const delayMs = Number(document.getElementById("friendDelayInput").value || 3) * 1000;
-      const logEl = document.getElementById("friendReqLog");
-      logEl.textContent = `Đang gửi lời mời kết bạn tới ${targets.length} người...`;
+      logEl.textContent = `Bắt đầu gửi lời mời kết bạn tới ${targets.length} người (trễ ${delayMs / 1000}s/người)...`;
       try {
         const d = await apiFetch("/api/friend/send-request", {
           method: "POST",
@@ -1131,10 +1156,7 @@
           logEl.textContent = "LỖI: " + (d.error || "Thất bại");
           return;
         }
-        logEl.textContent =
-          `Hoàn tất: Thành công ${d.successCount} | Thất bại ${d.failCount}\n` +
-          (d.results || []).map((r) => `${r.ok ? "[OK]" : "[LOI]"} ${r.target} -> ${r.ok ? r.message : r.error}`).join("\n");
-        toast(`Đã gửi kết bạn: ${d.successCount} thành công, ${d.failCount} lỗi`);
+        toast(`Đang chạy gửi kết bạn cho ${d.total} người...`);
       } catch (e) {
         logEl.textContent = "LỖI: " + e.message;
       }
