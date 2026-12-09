@@ -32,26 +32,29 @@ export function uploadAttachmentFactory(api) {
 
       const extFile = path.extname(filePath).slice(1);
 
-      if (getProphylacticUploadAttachment() || isUseProphylactic) {
+      // Luon upload truc tiep len Zalo CDN (bo che do prophylactic upload len host ben thu 3
+      // vi Zalo Desktop/Mobile khong hien thi duoc anh/sticker tu uguu.se/tmpfiles.org/catbox.moe)
+      if (isUseProphylactic) {
         try {
           if (["jpg", "jpeg", "png", "webp"].includes(extFile)) {
             const imageData = await getImageMetaData(filePath);
             const url = await uploadTempFile(filePath);
-            results.push({
-              fileType: "image",
-              width: imageData.width,
-              height: imageData.height,
-              totalSize: imageData.totalSize,
-              photoId: Math.floor(Date.now() / 1000),
-              normalUrl: url,
-              hdUrl: url,
-              thumbUrl: url,
-            });
-            continue;
+            if (url) {
+              results.push({
+                fileType: "image",
+                width: imageData.width,
+                height: imageData.height,
+                totalSize: imageData.totalSize,
+                photoId: Math.floor(Date.now() / 1000),
+                normalUrl: url,
+                hdUrl: url,
+                thumbUrl: url,
+              });
+              continue;
+            }
           }
         } catch (error) {
-          console.error("Upload Attachment API Thứ 3 Đã Xảy Ra Lỗi, Vui Lòng Kiểm Tra Lại!");
-          console.error("Chuyển sang dùng api chính từ zalo (Không khả thi khi upload nhiều file trong thời gian ngắn)!");
+          console.error("Upload Attachment API Thứ 3 Đã Xảy Ra Lỗi:", error.message);
         }
       }
 
@@ -120,7 +123,6 @@ export function uploadAttachmentFactory(api) {
 
           const result = await handleZaloResponse(response);
           if (result.error) {
-            setProphylacticUploadAttachment(true);
             throw new ZaloApiError(result.error.message, result.error.code);
           }
 

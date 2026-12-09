@@ -19,7 +19,7 @@
                    `=---='
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   PHẬT ĐỘ, CODE Không LỖI, TỐI ƯU Không BUG
-            DEVELOPER: SBT
+            DEVELOPER: NQL
 @@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*/
 
 import fs from "fs";
@@ -71,6 +71,11 @@ import { updateMessageCache } from "./utils/message-cache.js";
 
 let idBot = -1;
 const prophylacticConfig = readProphylacticConfig();
+if (prophylacticConfig?.prophylacticUploadAttachment?.enable) {
+  prophylacticConfig.prophylacticUploadAttachment.enable = false;
+  prophylacticConfig.prophylacticUploadAttachment.numRequestZalo = 0;
+  writeProphylacticConfig(prophylacticConfig);
+}
 export let admins = readAdmins();
 let config = readConfig();
 let commandConfig = readCommandConfig();

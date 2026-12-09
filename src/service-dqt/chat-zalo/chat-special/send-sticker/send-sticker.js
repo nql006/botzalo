@@ -88,14 +88,10 @@ async function processAndSendSticker(api, message, mediaSource) {
       }
     } catch {}
 
-    // Upload file .webp len host truc tiep (Catbox/Uguu/Tmpfiles -> tra ve inline image/webp)
-    // de Zalo Desktop/Mobile hien thi sticker dung thay vi icon mat cuoi xam
-    let webpUrl = await uploadTempFile(pathWebp);
-    if (!webpUrl) {
-      const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
-      webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
-    }
+    // Upload truc tiep ca anh tinh PNG va WebP len Zalo CDN
+    const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
     const stickerData = await getVideoMetadata(pathSticker).catch(() => ({ width: 512, height: 512 }));
+    const webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
     const finalStaticUrl = staticUrl || webpUrl;
 
     await api.sendMessage(
