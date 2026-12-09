@@ -1,12 +1,30 @@
 import fs from "fs";
 import path from "path";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getGlobalPrefix } from "../../service.js";
 import { getContent } from "../../../utils/format-util.js";
-import { sendMessageComplete, sendMessageFailed, sendMessageProcessingRequest, sendMessageQuery, sendMessageStateQuote } from "../../chat-zalo/chat-style/chat-style.js";
+import {
+  sendMessageComplete,
+  sendMessageFailed,
+  sendMessageQuery,
+  sendMessageStateQuote,
+} from "../../chat-zalo/chat-style/chat-style.js";
 import { nameServer } from "../../../database/index.js";
 
 const API_KEYS_PATH = path.join(process.cwd(), "assets", "web-config", "api-keys.json");
+
+const GEMINI_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+  "gemini-2.0-flash-lite",
+  "gemini-1.5-flash",
+];
+
+const SYSTEM_INSTRUCTION = `Bạn là trợ lý AI thân thiện và thông minh trên Zalo.
+Trả lời ngắn gọn, tự nhiên, chính xác bằng tiếng Việt, có thể dùng emoji phù hợp.`;
+
+let activeModel = null;
+const chatSessions = new Map();
 
 function loadGeminiApiKey() {
   try {
@@ -20,14 +38,8 @@ function loadGeminiApiKey() {
   return (process.env.GEMINI_API_KEY || "").trim();
 }
 
-const chatSessions = new Map();
-
-let geminiModel = null;
-let loadedKey = "";
-
 export function resetGeminiModel() {
-  geminiModel = null;
-  loadedKey = "";
+  activeModel = null;
   chatSessions.clear();
 }
 
@@ -36,116 +48,109 @@ export function initGeminiModel() {
   if (!apiKey) {
     throw new Error("NO_GEMINI_KEY");
   }
-  if (geminiModel && loadedKey === apiKey) return;
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  loadedKey = apiKey;
-  chatSessions.clear();
-
-  const systemInstruction = `Bạn là trợ lý AI thông minh hỗ trợ người dùng trên Zalo.
-Trả lời chính xác, ngắn gọn, tự nhiên bằng tiếng Việt, có thể dùng emoji phù hợp.`;
-
-  geminiModel = genAI.getGenerativeModel({
-    model: "gemini-2.0-flash",
-    generationConfig: {
-      temperature: 0.8,
-      topK: 40,
-      topP: 0.9,
-    },
-    systemInstruction: systemInstruction
-  });
-}
-
-const requestQueue = [];
-let isProcessing = false;
-const DELAY_THINKING = 0;
-const DELAY_BETWEEN_REQUESTS = 3000;
-
-async function processQueue() {
-  if (isProcessing || requestQueue.length === 0) return;
-
-  isProcessing = true;
-
-  while (requestQueue.length > 0) {
-    const { api, message, question, userId, resolve, reject } = requestQueue.shift();
-
-    if (DELAY_THINKING > 0) {
-      await sendMessageProcessingRequest(api, message, {
-        caption: "Chờ suy nghĩ xíu..."
-      }, DELAY_THINKING);
-      await new Promise(resolve => setTimeout(resolve, DELAY_THINKING));
-    }
-
-    try {
-      initGeminiModel();
-      const session = getChatSession(userId);
-      session.lastInteraction = Date.now();
-
-      session.history.push({
-        role: "user",
-        content: question
-      });
-
-      if (session.history.length > 20) {
-        session.history = session.history.slice(-20);
-      }
-
-      const result = await session.chat.sendMessage(question);
-      const response = result.response.text();
-
-      session.history.push({
-        role: "assistant",
-        content: response
-      });
-
-      cleanupOldSessions();
-
-      resolve(response);
-    } catch (error) {
-      reject(error);
-    }
-
-    await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_REQUESTS));
-  }
-
-  isProcessing = false;
 }
 
 function getChatSession(userId) {
-  if (!chatSessions.has(userId)) {
-    const chat = geminiModel.startChat({
+  const key = String(userId || "default");
+  if (!chatSessions.has(key)) {
+    chatSessions.set(key, {
       history: [],
-      generationConfig: {
-        temperature: 0.9,
-        topK: 40,
-        topP: 0.8,
-      }
-    });
-    chatSessions.set(userId, {
-      chat,
-      history: [],
-      lastInteraction: Date.now()
+      lastInteraction: Date.now(),
     });
   }
-  return chatSessions.get(userId);
+  return chatSessions.get(key);
 }
 
 function cleanupOldSessions() {
   const MAX_IDLE_TIME = 30 * 60 * 1000;
   const now = Date.now();
-
-  for (const [userId, session] of chatSessions.entries()) {
+  for (const [uid, session] of chatSessions.entries()) {
     if (now - session.lastInteraction > MAX_IDLE_TIME) {
-      chatSessions.delete(userId);
+      chatSessions.delete(uid);
     }
   }
 }
 
+async function generateWithFallback(apiKey, contents) {
+  const modelsToTry = activeModel
+    ? [activeModel, ...GEMINI_MODELS.filter((m) => m !== activeModel)]
+    : [...GEMINI_MODELS];
+
+  let lastError = null;
+  for (const model of modelsToTry) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(25000),
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+          contents,
+          generationConfig: {
+            temperature: 0.8,
+            topK: 40,
+            topP: 0.9,
+          },
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = data?.error?.message || `HTTP ${res.status}`;
+        lastError = new Error(`[${model}] ${msg}`);
+        // Neu sai API key (400/401/403) thi khong can thu cac model khac
+        if (res.status === 401 || res.status === 403 || /API key not valid/i.test(msg)) {
+          throw lastError;
+        }
+        continue;
+      }
+
+      const text =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || "")
+          .join("")
+          .trim() || "";
+      if (text) {
+        activeModel = model;
+        return text;
+      }
+      lastError = new Error(`[${model}] Phản hồi rỗng`);
+    } catch (err) {
+      lastError = err;
+      if (/API key not valid/i.test(err.message)) throw err;
+    }
+  }
+  throw lastError || new Error("Không gọi được Gemini API");
+}
+
 export async function callGeminiAPI(api, message, question, userId) {
-  return new Promise((resolve, reject) => {
-    requestQueue.push({ api, message, question, userId, resolve, reject });
-    processQueue();
-  });
+  const apiKey = loadGeminiApiKey();
+  if (!apiKey) {
+    throw new Error("NO_GEMINI_KEY");
+  }
+
+  const session = getChatSession(userId);
+  session.lastInteraction = Date.now();
+
+  const contents = [
+    ...session.history.map((h) => ({
+      role: h.role === "assistant" ? "model" : "user",
+      parts: [{ text: h.content }],
+    })),
+    { role: "user", parts: [{ text: question }] },
+  ];
+
+  const replyText = await generateWithFallback(apiKey, contents);
+
+  session.history.push({ role: "user", content: question });
+  session.history.push({ role: "assistant", content: replyText });
+  if (session.history.length > 20) {
+    session.history = session.history.slice(-20);
+  }
+  cleanupOldSessions();
+
+  return replyText;
 }
 
 export async function askGeminiCommand(api, message, aliasCommand) {
@@ -161,26 +166,16 @@ export async function askGeminiCommand(api, message, aliasCommand) {
   }
 
   if (question.toLowerCase() === "reset") {
-    chatSessions.delete(userId);
+    chatSessions.delete(String(userId));
     await sendMessageComplete(api, message, "Đã xóa lịch sử cuộc trò chuyện của bạn! 🔄", false);
     return;
   }
 
   try {
-    const replyText = await callGeminiAPI(api, message, senderName + ": " + question, userId);
-
-    if (replyText === null) {
-      replyText = "Xin lỗi, hiện tại tôi Không thể trả lời câu hỏi này. Bạn vui lòng thử lại sau nhé! 🙏";
-    }
-
-    // Hiển thị số tin nhắn trong lịch sử
-    // const session = getChatSession(userId);
-    // const historyCount = session.history.length;
-    // replyText += `\n\n[Tin nhắn: ${historyCount}/20]`;
-
+    const replyText = await callGeminiAPI(api, message, `${senderName}: ${question}`, userId);
     await sendMessageStateQuote(api, message, replyText, true, 1800000, false);
   } catch (error) {
-    console.error("Lỗi khi xử lý yêu cầu Gemini:", error);
+    console.error("Lỗi khi xử lý yêu cầu Gemini:", error.message);
     if (error?.message === "NO_GEMINI_KEY") {
       await sendMessageFailed(
         api,
@@ -195,7 +190,7 @@ export async function askGeminiCommand(api, message, aliasCommand) {
 }
 
 export async function viewChatHistory(api, message) {
-  const userId = message.senderID;
+  const userId = String(message.data?.uidFrom || message.senderID || "");
   const session = chatSessions.get(userId);
 
   if (!session || session.history.length === 0) {
@@ -203,10 +198,12 @@ export async function viewChatHistory(api, message) {
     return;
   }
 
-  const history = session.history.map((msg, index) => {
-    const role = msg.role === "user" ? "Bạn" : nameServer;
-    return `${index + 1}. ${role}: ${msg.content}`;
-  }).join("\n\n");
+  const history = session.history
+    .map((msg, index) => {
+      const role = msg.role === "user" ? "Bạn" : nameServer || "Bot";
+      return `${index + 1}. ${role}: ${msg.content}`;
+    })
+    .join("\n\n");
 
   await sendMessageComplete(api, message, `Lịch sử trò chuyện của bạn:\n\n${history}`, false);
 }

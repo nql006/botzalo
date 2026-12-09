@@ -262,10 +262,11 @@ export async function messagesUser(api, message) {
               try {
                 replyText = await callGeminiAPI(api, message, `${senderName}: ${promptText}`, senderId);
               } catch (aiErr) {
+                console.error("Lỗi @tag Bot gọi Gemini:", aiErr?.message || aiErr);
                 if (aiErr?.message === "NO_GEMINI_KEY") {
                   replyText = `Chào ${senderName}! Mình đã nghe bạn nói "${promptText}". (Để mình trả lời thông minh bằng AI, Admin hãy thêm Gemini API Key trong Web Panel → Cài đặt IP / Port nhé!)`;
                 } else {
-                  replyText = `Xin lỗi ${senderName}, hiện tại mình hơi bận nên chưa trả lời được câu này. Thử lại sau nhé! 😅`;
+                  replyText = `Xin lỗi ${senderName}, Gemini đang báo lỗi: ${aiErr?.message || "Thử lại sau nhé!"}`;
                 }
               }
               if (replyText) {
