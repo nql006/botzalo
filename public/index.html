@@ -369,6 +369,11 @@
               <button id="scanMembersBtn" class="btn btn-success"><i class="fas fa-radar"></i> Quét thành viên</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer">
+                <input type="checkbox" id="deepScanHiddenCheck" checked /> Quét sâu nhóm ẩn thành viên (lịch sử chat + tương tác)
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
               <input id="memberFilterInput" class="input" style="width:220px" placeholder="Lọc theo tên / UID..." />
               <button id="selectAllMembersBtn" class="btn btn-ghost btn-sm">Chọn tất cả</button>
               <button id="clearMembersBtn" class="btn btn-ghost btn-sm">Bỏ chọn</button>
@@ -1436,12 +1441,13 @@
     document.getElementById("scanMembersBtn").onclick = async () => {
       const groupId = document.getElementById("scanGroupSelect").value;
       const link = document.getElementById("scanGroupLink").value.trim();
+      const deepScan = document.getElementById("deepScanHiddenCheck").checked;
       if (!groupId && !link) return toast("Chọn 1 nhóm hoặc dán link nhóm Zalo!");
-      document.getElementById("scannedMembersBody").innerHTML = `<tr><td colspan="4">Đang quét danh sách thành viên...</td></tr>`;
+      document.getElementById("scannedMembersBody").innerHTML = `<tr><td colspan="4">Đang quét danh sách thành viên (bao gồm lịch sử chat nếu nhóm ẩn TV)...</td></tr>`;
       try {
         const d = await apiFetch("/api/group/scan-members", {
           method: "POST",
-          body: JSON.stringify({ groupId, link }),
+          body: JSON.stringify({ groupId, link, deepScan }),
         });
         if (!d.ok) {
           document.getElementById("scannedMembersBody").innerHTML = `<tr><td colspan="4" style="color:#f87171">Lỗi: ${escapeHtml(d.error || "Không quét được")}</td></tr>`;
@@ -1449,7 +1455,11 @@
         }
         scannedMembers = d.members || [];
         selectedMemberUids.clear();
-        document.getElementById("scanResultBadge").textContent = `${scannedMembers.length} thành viên (${d.groupName || ""})`;
+        const hiddenNote = d.isHiddenGroup
+          ? ` — Nhóm ẩn TV (+${d.scannedFromHistoryCount || 0} từ lịch sử chat)`
+          : "";
+        document.getElementById("scanResultBadge").textContent =
+          `${scannedMembers.length}/${d.totalMember || scannedMembers.length} TV (${d.groupName || ""}${hiddenNote})`;
         renderScannedMembers();
         toast(`Đã quét xong ${scannedMembers.length} thành viên!`);
       } catch (e) {

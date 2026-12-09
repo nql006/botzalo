@@ -621,18 +621,98 @@ export async function startWebServer(api) {
         ...(gInfo.adminIds || []).map(String),
       ]);
 
-      const rawIds = (gInfo.memVerList || []).map((v) => String(v));
+      // Tap hop tat ca UID quet duoc tu danh sach cong khai + lich su tin nhan (nhom an TV)
+      const uidSet = new Set();
+      const fallbackNames = new Map();
+
+      const rawVerList = (gInfo.memVerList || []).map((v) => String(v));
+      for (const item of rawVerList) {
+        const uid = item.split("_")[0];
+        if (uid && uid !== "0") uidSet.add(uid);
+      }
+      for (const aid of adminSet) {
+        if (aid && aid !== "0") uidSet.add(aid);
+      }
+
+      const publicCount = uidSet.size;
+      const deepScan = req.body?.deepScan !== false;
+      const isHiddenGroup = totalMember > 0 && publicCount < totalMember;
+      let scannedFromHistoryCount = 0;
+
+      // Neu nhom an danh sach thanh vien (hoac bat quet sau) -> quet them tu rank-info + lich su tin nhan nhom
+      if (deepScan || isHiddenGroup) {
+        // 1. Nguon rank-info.json (tat ca thanh vien tung nhan tin tu khi bot vao nhom)
+        try {
+          const rankPath = path.join(process.cwd(), "assets", "json-data", "rank-info.json");
+          if (fsSync.existsSync(rankPath)) {
+            const rankData = JSON.parse(fsSync.readFileSync(rankPath, "utf8"));
+            const rankUsers = rankData?.groups?.[groupId]?.users || [];
+            for (const u of rankUsers) {
+              const uid = String(u.UID || "").trim();
+              if (uid && uid !== "0") {
+                if (!uidSet.has(uid)) scannedFromHistoryCount++;
+                uidSet.add(uid);
+                if (u.UserName) fallbackNames.set(uid, u.UserName);
+              }
+            }
+          }
+        } catch {}
+
+        // 2. Nguon lich su tin nhan gan day qua Zalo API (toi da 6 trang ~ 300 tin nhan)
+        if (typeof api.getRecentMessages === "function") {
+          let cursorMsgId = 10000000000000000;
+          for (let page = 0; page < 6; page++) {
+            try {
+              const recentRes = await api.getRecentMessages(groupId, cursorMsgId, 50);
+              const msgs =
+                recentRes?.groupMsgs ||
+                recentRes?.msgs ||
+                (Array.isArray(recentRes) ? recentRes : []);
+              if (!msgs || msgs.length === 0) break;
+
+              let minMsgId = cursorMsgId;
+              for (const m of msgs) {
+                const uidFrom = String(m.uidFrom || m.senderId || "").trim();
+                if (uidFrom && uidFrom !== "0") {
+                  if (!uidSet.has(uidFrom)) scannedFromHistoryCount++;
+                  uidSet.add(uidFrom);
+                  if (m.dName) fallbackNames.set(uidFrom, m.dName);
+                }
+                if (Array.isArray(m.mentions)) {
+                  for (const mt of m.mentions) {
+                    const mUid = String(mt.uid || "").trim();
+                    if (mUid && mUid !== "-1" && mUid !== "0") {
+                      if (!uidSet.has(mUid)) scannedFromHistoryCount++;
+                      uidSet.add(mUid);
+                    }
+                  }
+                }
+                const mid = Number(m.msgId || m.globalMsgId || 0);
+                if (mid > 0 && mid < minMsgId) minMsgId = mid;
+              }
+              if (minMsgId === cursorMsgId || msgs.length < 10) break;
+              cursorMsgId = minMsgId - 1;
+            } catch {
+              break;
+            }
+          }
+        }
+      }
+
+      const allVersionedIds = [...uidSet].map((uid) => `${uid}_0`);
+      const fetchedUids = new Set();
       const chunkSize = 50;
-      for (let i = 0; i < rawIds.length; i += chunkSize) {
-        const chunk = rawIds.slice(i, i + chunkSize);
+      for (let i = 0; i < allVersionedIds.length; i += chunkSize) {
+        const chunk = allVersionedIds.slice(i, i + chunkSize);
         try {
           const profRes = await api.getGroupMembers(chunk);
           const profiles = profRes?.profiles || {};
           for (const uid of Object.keys(profiles)) {
             const p = profiles[uid];
+            fetchedUids.add(String(uid));
             members.push({
               uid: String(uid),
-              displayName: p.displayName || p.zaloName || uid,
+              displayName: p.displayName || p.zaloName || fallbackNames.get(String(uid)) || uid,
               zaloName: p.zaloName || "",
               avatar: p.avatar || "",
               isAdmin: adminSet.has(String(uid)),
@@ -643,7 +723,28 @@ export async function startWebServer(api) {
         }
       }
 
-      res.json({ ok: true, groupId, groupName, totalMember: totalMember || members.length, members });
+      // Bo sung cac UID lay tu lich su chat nhung API getGroupMembers khong tra ve profile
+      for (const uid of uidSet) {
+        if (!fetchedUids.has(uid)) {
+          members.push({
+            uid,
+            displayName: fallbackNames.get(uid) || uid,
+            zaloName: "",
+            avatar: "",
+            isAdmin: adminSet.has(uid),
+          });
+        }
+      }
+
+      res.json({
+        ok: true,
+        groupId,
+        groupName,
+        totalMember: totalMember || members.length,
+        isHiddenGroup,
+        scannedFromHistoryCount,
+        members,
+      });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message });
     }
