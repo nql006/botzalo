@@ -540,6 +540,52 @@ export async function startWebServer(api) {
     }
   });
 
+  async function safeSyncFromOrigin(branch, isInitial = false) {
+    const logs = [];
+    const fetchOut = await runGit(["fetch", "origin", branch]);
+    if (fetchOut) logs.push(fetchOut);
+
+    let filesToCheckout = [];
+    if (isInitial) {
+      filesToCheckout = [
+        "src",
+        "public",
+        "package.json",
+        "run.bat",
+        "setup-vps.bat",
+        "setup-auth.js",
+        "DANH_SACH_LENH.md",
+        ".gitignore",
+      ];
+    } else {
+      const diffOut = await runGit(["diff", "--name-only", "HEAD", `origin/${branch}`]).catch(() => "");
+      filesToCheckout = diffOut
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter((f) => f && !/\.(ttf|otf)$/i.test(f));
+    }
+
+    // Dung reset --mixed de cap nhat HEAD/index ma KHONG xoa file font .ttf dang bi Windows khoa
+    await runGit(["reset", "--mixed", `origin/${branch}`]);
+    try {
+      await runGit(["branch", "-M", branch]);
+    } catch {}
+
+    let updatedCount = 0;
+    const skipped = [];
+    for (const target of filesToCheckout) {
+      try {
+        await runGit(["checkout", `origin/${branch}`, "--", target]);
+        updatedCount++;
+      } catch (e) {
+        skipped.push(`${target} (${e.message.split("\n")[0]})`);
+      }
+    }
+    logs.push(`Đã cập nhật ${updatedCount} mục từ origin/${branch}.`);
+    if (skipped.length) logs.push(`Bỏ qua file đang khóa/không tồn tại: ${skipped.join(", ")}`);
+    return logs.join("\n");
+  }
+
   app.post("/api/git/config", requireAuth, async (req, res) => {
     const backups = backupVpsFiles();
     try {
@@ -559,12 +605,7 @@ export async function startWebServer(api) {
         await runGit(["remote", "add", "origin", repoUrl]);
       }
       logs.push(`Đã gắn remote origin: ${repoUrl}`);
-      logs.push(await runGit(["fetch", "origin", branch]));
-      try {
-        await runGit(["checkout", "-B", branch, `origin/${branch}`]);
-      } catch {
-        await runGit(["reset", "--hard", `origin/${branch}`]);
-      }
+      logs.push(await safeSyncFromOrigin(branch, true));
       restoreVpsFiles(backups);
       const lastCommit = await runGit(["log", "-1", "--pretty=format:%h - %s (%cr)"]).catch(() => "");
       res.json({ ok: true, message: "Đã kết nối Git & đồng bộ code thành công!", lastCommit, log: logs.filter(Boolean).join("\n") });
@@ -583,8 +624,7 @@ export async function startWebServer(api) {
         try { branch = await runGit(["rev-parse", "--abbrev-ref", "HEAD"]); } catch { branch = "main"; }
       }
       const oldHash = await runGit(["rev-parse", "HEAD"]).catch(() => "");
-      const fetchOut = await runGit(["fetch", "origin", branch]);
-      const resetOut = await runGit(["reset", "--hard", `origin/${branch}`]);
+      const syncLog = await safeSyncFromOrigin(branch, false);
       restoreVpsFiles(backups);
       const newHash = await runGit(["rev-parse", "HEAD"]).catch(() => "");
       const lastCommit = await runGit(["log", "-1", "--pretty=format:%h - %s (%cr)"]).catch(() => "");
@@ -598,7 +638,7 @@ export async function startWebServer(api) {
         message: changed
           ? `Đã kéo code mới (${lastCommit})!${autoRestart ? " Bot đang khởi động lại..." : ""}`
           : `Code đã là bản mới nhất (${lastCommit}).${autoRestart ? " Đang khởi động lại..." : ""}`,
-        log: [fetchOut, resetOut].filter(Boolean).join("\n"),
+        log: syncLog,
       });
 
       if (autoRestart) {
