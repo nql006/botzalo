@@ -548,6 +548,132 @@ export async function startWebServer(api) {
     }
   });
 
+  let stopDirectJob = false;
+  let directJobRunning = false;
+
+  app.post("/api/direct/stop", requireAuth, (req, res) => {
+    stopDirectJob = true;
+    res.json({ ok: true, message: "Đã gửi lệnh dừng nhắn tin." });
+  });
+
+  app.post("/api/direct/send", requireAuth, async (req, res) => {
+    try {
+      if (directJobRunning) {
+        return res.status(409).json({ ok: false, error: "Đang có tiến trình nhắn tin chạy. Hãy bấm Dừng trước!" });
+      }
+      const { targets, message = "", delayMs = 3000, ttlMs = 0 } = req.body || {};
+      const cleanTargets = Array.isArray(targets)
+        ? targets.map((s) => String(s || "").trim()).filter(Boolean)
+        : [];
+      if (!cleanTargets.length) {
+        return res.status(400).json({ ok: false, error: "Danh sách UID/SĐT trống." });
+      }
+      const msgText = String(message || "").trim();
+      const attachedFiles = [...filePaths];
+      if (!msgText && attachedFiles.length === 0) {
+        return res.status(400).json({ ok: false, error: "Vui lòng nhập nội dung tin nhắn hoặc chọn file đính kèm." });
+      }
+
+      const safeDelay = Math.max(800, Math.min(Number(delayMs) || 3000, 30000));
+      const safeTtl = Math.max(0, Number(ttlMs) || 0);
+      const botUid = String(getBotId());
+
+      stopDirectJob = false;
+      directJobRunning = true;
+      filePaths = [];
+
+      res.json({ ok: true, started: true, total: cleanTargets.length });
+
+      (async () => {
+        let successCount = 0;
+        let failCount = 0;
+        try {
+          for (let i = 0; i < cleanTargets.length; i++) {
+            if (stopDirectJob) {
+              io.emit("directMsgProgress", {
+                done: true,
+                stopped: true,
+                successCount,
+                failCount,
+                total: cleanTargets.length,
+                line: `[DỪNG] Đã dừng tại ${i}/${cleanTargets.length}. Thành công: ${successCount} | Thất bại: ${failCount}`,
+              });
+              return;
+            }
+
+            const raw = cleanTargets[i];
+            try {
+              let uid = raw;
+              const digits = raw.replace(/^\+/, "").replace(/\s+/g, "");
+              if (/^(0\d{9}|84\d{9})$/.test(digits)) {
+                const found = await api.findUser(digits);
+                uid = found?.uid || found?.userId || found?.id;
+                if (!uid) throw new Error(`Không tìm thấy Zalo cho SĐT ${raw}`);
+              }
+              uid = String(uid);
+              if (uid === botUid) {
+                failCount++;
+                io.emit("directMsgProgress", {
+                  index: i + 1,
+                  total: cleanTargets.length,
+                  ok: false,
+                  line: `[${i + 1}/${cleanTargets.length}] [BỎ QUA] ${raw} -> Chính là nick Bot`,
+                });
+                continue;
+              }
+
+              try {
+                await api.sendMessage(
+                  { msg: msgText, attachments: attachedFiles, ttl: safeTtl, linkOn: true },
+                  uid,
+                  MessageType.DirectMessage
+                );
+              } catch (sendErr) {
+                if (attachedFiles.length === 0 && msgText && typeof api.sendPrivate === "function") {
+                  await api.sendPrivate(msgText, uid, safeTtl);
+                } else {
+                  throw sendErr;
+                }
+              }
+
+              successCount++;
+              io.emit("directMsgProgress", {
+                index: i + 1,
+                total: cleanTargets.length,
+                ok: true,
+                line: `[${i + 1}/${cleanTargets.length}] [OK] ${raw} (${uid}) -> Đã gửi tin nhắn`,
+              });
+            } catch (err) {
+              failCount++;
+              io.emit("directMsgProgress", {
+                index: i + 1,
+                total: cleanTargets.length,
+                ok: false,
+                line: `[${i + 1}/${cleanTargets.length}] [LỖI] ${raw} -> ${err.message}`,
+              });
+            }
+            if (i < cleanTargets.length - 1 && !stopDirectJob) await sleepMs(safeDelay);
+          }
+
+          io.emit("directMsgProgress", {
+            done: true,
+            successCount,
+            failCount,
+            total: cleanTargets.length,
+            line: `\n=== HOÀN TẤT: Thành công ${successCount} | Thất bại ${failCount} ===`,
+          });
+        } finally {
+          await deleteFiles(attachedFiles);
+          directJobRunning = false;
+          stopDirectJob = false;
+        }
+      })();
+    } catch (error) {
+      directJobRunning = false;
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
   app.post("/api/group/join", requireAuth, async (req, res) => {
     try {
       const { links, delayMs = 2000 } = req.body || {};

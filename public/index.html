@@ -290,6 +290,7 @@
               <button id="clearMembersBtn" class="btn btn-ghost btn-sm">Bỏ chọn</button>
               <button id="copyUidsBtn" class="btn btn-ghost btn-sm"><i class="fas fa-copy"></i> Copy UID đã chọn</button>
               <button id="pushToFriendBtn" class="btn btn-sm"><i class="fas fa-user-plus"></i> Đưa sang Kết Bạn (<span id="selectedMemberCount">0</span>)</button>
+              <button id="pushToDirectMsgBtn" class="btn btn-success btn-sm"><i class="fas fa-comment-dots"></i> Đưa sang Nhắn Tin</button>
             </div>
             <div class="table-wrap" style="max-height:320px">
               <table>
@@ -344,6 +345,45 @@
               <button id="joinGroupsBtn" class="btn btn-warn"><i class="fas fa-door-open"></i> Vào Nhóm Ngay</button>
               <pre id="joinGroupLog" style="margin-top:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:12px;color:#fcd34d;max-height:180px;overflow:auto;white-space:pre-wrap">Chưa có thao tác nào.</pre>
             </div>
+          </div>
+
+          <div class="card" style="margin-top:16px">
+            <div class="card-header">
+              <h3><i class="fas fa-comment-dots" style="color:#10b981"></i> Nhắn Tin Trực Tiếp (Không Cần Kết Bạn)</h3>
+            </div>
+            <div class="two-col">
+              <div>
+                <div class="field">
+                  <label>Danh sách UID hoặc SĐT Zalo (mỗi dòng 1 người — để trống sẽ tự lấy danh sách đã tick ở trên)</label>
+                  <textarea id="directTargetsInput" rows="5" placeholder="2003194895985042364&#10;0377439246"></textarea>
+                </div>
+                <div class="field">
+                  <label>Đính kèm ảnh / file (tùy chọn)</label>
+                  <input id="directFilesInput" type="file" multiple class="input" />
+                </div>
+              </div>
+              <div>
+                <div class="field">
+                  <label>Nội dung tin nhắn</label>
+                  <textarea id="directMsgInput" rows="4" placeholder="Nhập nội dung muốn nhắn trực tiếp..."></textarea>
+                </div>
+                <div class="field" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                  <div>
+                    <label>Độ trễ (giây/người)</label>
+                    <input id="directDelayInput" type="number" class="input" value="3" min="1" />
+                  </div>
+                  <div>
+                    <label>Tự xóa sau (giây, 0 = không)</label>
+                    <input id="directTtlInput" type="number" class="input" value="0" min="0" />
+                  </div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button id="sendDirectMsgBtn" class="btn btn-success"><i class="fas fa-paper-plane"></i> Gửi Tin Nhắn Ngay</button>
+                  <button id="stopDirectMsgBtn" class="btn btn-danger"><i class="fas fa-stop"></i> Dừng</button>
+                </div>
+              </div>
+            </div>
+            <pre id="directMsgLog" style="margin-top:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:12px;color:#6ee7b7;max-height:200px;overflow:auto;white-space:pre-wrap">Chưa gửi tin nhắn nào.</pre>
           </div>
         </section>
 
@@ -670,6 +710,16 @@
         }
         if (ev.done) {
           toast(`Kết bạn xong: ${ev.successCount} thành công, ${ev.failCount} thất bại`);
+        }
+      });
+      socket.on("directMsgProgress", (ev) => {
+        const logEl = document.getElementById("directMsgLog");
+        if (ev.line) {
+          logEl.textContent += "\n" + ev.line;
+          logEl.scrollTop = logEl.scrollHeight;
+        }
+        if (ev.done) {
+          toast(`Nhắn tin xong: ${ev.successCount} thành công, ${ev.failCount} thất bại`);
         }
       });
 
@@ -1118,6 +1168,12 @@
       document.getElementById("friendTargetsInput").value = [...selectedMemberUids].join("\n");
       toast(`Đã đưa ${selectedMemberUids.size} UID sang khung Gửi Kết Bạn!`);
     };
+    document.getElementById("pushToDirectMsgBtn").onclick = () => {
+      if (!selectedMemberUids.size) return toast("Hãy tick chọn thành viên trước!");
+      document.getElementById("directTargetsInput").value = [...selectedMemberUids].join("\n");
+      document.getElementById("directMsgInput").focus();
+      toast(`Đã đưa ${selectedMemberUids.size} UID sang khung Nhắn Tin Trực Tiếp!`);
+    };
 
     document.getElementById("scanMembersBtn").onclick = async () => {
       const groupId = document.getElementById("scanGroupSelect").value;
@@ -1173,6 +1229,51 @@
           return;
         }
         toast(`Đang chạy gửi kết bạn cho ${d.total} người...`);
+      } catch (e) {
+        logEl.textContent = "LỖI: " + e.message;
+      }
+    };
+
+    document.getElementById("stopDirectMsgBtn").onclick = async () => {
+      const d = await apiFetch("/api/direct/stop", { method: "POST" });
+      toast(d.message || "Đã yêu cầu dừng nhắn tin");
+    };
+
+    document.getElementById("sendDirectMsgBtn").onclick = async () => {
+      let raw = document.getElementById("directTargetsInput").value.trim();
+      if (!raw && selectedMemberUids.size > 0) {
+        raw = [...selectedMemberUids].join("\n");
+        document.getElementById("directTargetsInput").value = raw;
+      }
+      const targets = raw.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean);
+      const logEl = document.getElementById("directMsgLog");
+      if (!targets.length) {
+        logEl.textContent = "Chưa có UID/SĐT nào. Hãy nhập vào ô hoặc tick chọn thành viên ở bảng trên!";
+        return toast("Nhập ít nhất 1 UID hoặc SĐT!");
+      }
+      const message = document.getElementById("directMsgInput").value.trim();
+      const files = document.getElementById("directFilesInput").files;
+      if (!message && (!files || !files.length)) {
+        return toast("Nhập nội dung tin nhắn hoặc chọn file đính kèm!");
+      }
+      if (files && files.length) {
+        const fd = new FormData();
+        for (const f of files) fd.append("files", f);
+        await apiFetch("/upload", { method: "POST", body: fd });
+      }
+      const delayMs = Number(document.getElementById("directDelayInput").value || 3) * 1000;
+      const ttlMs = Number(document.getElementById("directTtlInput").value || 0) * 1000;
+      logEl.textContent = `Bắt đầu nhắn tin trực tiếp tới ${targets.length} người (trễ ${delayMs / 1000}s/người)...`;
+      try {
+        const d = await apiFetch("/api/direct/send", {
+          method: "POST",
+          body: JSON.stringify({ targets, message, delayMs, ttlMs }),
+        });
+        if (!d.ok) {
+          logEl.textContent = "LỖI: " + (d.error || "Thất bại");
+          return;
+        }
+        toast(`Đang gửi tin nhắn tới ${d.total} người...`);
       } catch (e) {
         logEl.textContent = "LỖI: " + e.message;
       }
