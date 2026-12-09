@@ -503,7 +503,7 @@ export async function startWebServer(api) {
         const link = String(links[i] || "").trim();
         if (!link) continue;
         try {
-          await api.joinGroupByLink(link);
+          await api.joinGroup(link);
           results.push({ link, ok: true, message: "Đã tham gia nhóm thành công!" });
           successCount++;
         } catch (err) {
