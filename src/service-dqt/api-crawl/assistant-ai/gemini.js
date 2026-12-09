@@ -12,18 +12,18 @@ import { nameServer } from "../../../database/index.js";
 
 const API_KEYS_PATH = path.join(process.cwd(), "assets", "web-config", "api-keys.json");
 
-const GEMINI_MODELS = [
+const DEFAULT_GEMINI_MODELS = [
   "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
   "gemini-2.0-flash",
   "gemini-2.0-flash-lite",
-  "gemini-1.5-flash",
 ];
 
 const SYSTEM_INSTRUCTION = `Bạn là trợ lý AI thân thiện và thông minh trên Zalo.
 Trả lời ngắn gọn, tự nhiên, chính xác bằng tiếng Việt, có thể dùng emoji phù hợp.`;
 
 let activeModel = null;
+let discoveredModels = null;
 const chatSessions = new Map();
 
 function loadGeminiApiKey() {
@@ -40,7 +40,49 @@ function loadGeminiApiKey() {
 
 export function resetGeminiModel() {
   activeModel = null;
+  discoveredModels = null;
   chatSessions.clear();
+}
+
+async function discoverAvailableModels(apiKey) {
+  if (discoveredModels && discoveredModels.length > 0) return discoveredModels;
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(15000) }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.error?.message || `HTTP ${res.status}`);
+    }
+    const models = (data.models || [])
+      .filter(
+        (m) =>
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes("generateContent") &&
+          /gemini/i.test(m.name || "") &&
+          !/embedding|imagen|veo|aqa|tts|audio|robotics/i.test(m.name || "")
+      )
+      .map((m) => String(m.name).replace(/^models\//, ""));
+
+    // Uu tien cac model flash moi nhat (nhanh, mien phi cao)
+    models.sort((a, b) => {
+      const score = (n) =>
+        (n.includes("flash") ? 10 : 0) +
+        (n.includes("lite") ? 2 : 0) +
+        (n.includes("2.5") || n.includes("3") ? 5 : 0) -
+        (n.includes("preview") || n.includes("exp") ? 1 : 0);
+      return score(b) - score(a);
+    });
+
+    if (models.length > 0) {
+      discoveredModels = models;
+      return discoveredModels;
+    }
+  } catch (err) {
+    if (/API key not valid/i.test(err.message)) throw err;
+  }
+  return DEFAULT_GEMINI_MODELS;
 }
 
 export function initGeminiModel() {
@@ -72,12 +114,13 @@ function cleanupOldSessions() {
 }
 
 async function generateWithFallback(apiKey, contents) {
+  const available = await discoverAvailableModels(apiKey);
   const modelsToTry = activeModel
-    ? [activeModel, ...GEMINI_MODELS.filter((m) => m !== activeModel)]
-    : [...GEMINI_MODELS];
+    ? [activeModel, ...available.filter((m) => m !== activeModel)]
+    : [...available];
 
-  let lastError = null;
-  for (const model of modelsToTry) {
+  const errors = [];
+  for (const model of modelsToTry.slice(0, 6)) {
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
       const res = await fetch(url, {
@@ -98,10 +141,10 @@ async function generateWithFallback(apiKey, contents) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = data?.error?.message || `HTTP ${res.status}`;
-        lastError = new Error(`[${model}] ${msg}`);
-        // Neu sai API key (400/401/403) thi khong can thu cac model khac
+        const err = new Error(`[${model}] ${msg}`);
+        errors.push(err.message);
         if (res.status === 401 || res.status === 403 || /API key not valid/i.test(msg)) {
-          throw lastError;
+          throw err;
         }
         continue;
       }
@@ -115,13 +158,13 @@ async function generateWithFallback(apiKey, contents) {
         activeModel = model;
         return text;
       }
-      lastError = new Error(`[${model}] Phản hồi rỗng`);
+      errors.push(`[${model}] Phản hồi rỗng`);
     } catch (err) {
-      lastError = err;
+      errors.push(err.message);
       if (/API key not valid/i.test(err.message)) throw err;
     }
   }
-  throw lastError || new Error("Không gọi được Gemini API");
+  throw new Error(errors[0] || "Không gọi được Gemini API");
 }
 
 export async function callGeminiAPI(api, message, question, userId) {
