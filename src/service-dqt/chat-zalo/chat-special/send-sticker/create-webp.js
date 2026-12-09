@@ -184,29 +184,39 @@ export async function createImageWebp(api, message, imageUrl, idImage) {
 }
 
 export async function convertToWebp(inputPath, outputPath) {
+    const ext = path.extname(inputPath).toLowerCase();
+    const isAnimated = ['.mp4', '.mov', '.webm', '.gif'].includes(ext);
+    const options = isAnimated
+        ? [
+            '-t', '6',
+            '-vf', 'fps=12,scale=360:-2:flags=lanczos',
+            '-c:v', 'libwebp',
+            '-lossless', '0',
+            '-compression_level', '4',
+            '-q:v', '50',
+            '-loop', '0',
+            '-an',
+            '-vsync', '0'
+        ]
+        : [
+            '-vf', 'scale=512:-2:flags=lanczos',
+            '-c:v', 'libwebp',
+            '-lossless', '0',
+            '-compression_level', '6',
+            '-q:v', '75',
+            '-an'
+        ];
+
     return new Promise((resolve, reject) => {
         ffmpeg(inputPath)
-            .outputOptions([
-                '-vf', 'scale=512:-2:flags=fast_bilinear',
-                '-c:v', 'libwebp',
-                '-lossless', '0',
-                '-compression_level', '6',
-                '-q:v', '60',
-                '-loop', '0',
-                '-preset', 'default',
-                '-cpu-used', '4',
-                '-deadline', 'realtime',
-                '-threads', 'auto',
-                '-an',
-                '-vsync', '0'
-            ])
+            .outputOptions(options)
             .save(outputPath)
             .on('end', () => {
                 resolve(true);
             })
             .on('error', (err) => {
                 console.error('Lỗi khi chuyển đổi sang WebP:', err.message);
-                reject(false);
+                reject(err);
             });
     });
 }

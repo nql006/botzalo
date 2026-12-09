@@ -90,9 +90,21 @@ async function processAndSendSticker(api, message, mediaSource) {
 
     // Upload truc tiep ca anh tinh PNG va WebP len Zalo CDN
     const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
-    const stickerData = await getVideoMetadata(pathSticker).catch(() => ({ width: 512, height: 512 }));
+    const stickerData = await getVideoMetadata(pathWebp).catch(() => ({ width: 512, height: 512 }));
     const webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
     const finalStaticUrl = staticUrl || webpUrl;
+
+    if (!finalStaticUrl || !webpUrl) {
+      throw new Error("Không upload được sticker lên Zalo CDN.");
+    }
+
+    await api.sendCustomSticker(
+      message,
+      finalStaticUrl,
+      webpUrl,
+      stickerData.width || 512,
+      stickerData.height || 512
+    );
 
     await api.sendMessage(
       {
@@ -103,14 +115,6 @@ async function processAndSendSticker(api, message, mediaSource) {
       },
       message.threadId,
       message.type
-    );
-
-    await api.sendCustomSticker(
-      message,
-      finalStaticUrl,
-      webpUrl,
-      stickerData.width || 512,
-      stickerData.height || 512
     );
 
     return true;
