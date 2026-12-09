@@ -9,6 +9,7 @@ import {
   sendMessageStateQuote,
 } from "../../chat-zalo/chat-style/chat-style.js";
 import { nameServer } from "../../../database/index.js";
+import { isAdmin } from "../../../index.js";
 
 const API_KEYS_PATH = path.join(process.cwd(), "assets", "web-config", "api-keys.json");
 
@@ -19,8 +20,13 @@ const DEFAULT_GEMINI_MODELS = [
   "gemini-2.0-flash-lite",
 ];
 
-const SYSTEM_INSTRUCTION = `Bạn là trợ lý AI thân thiện và thông minh trên Zalo.
-Trả lời ngắn gọn, tự nhiên, chính xác bằng tiếng Việt, có thể dùng emoji phù hợp.`;
+const SYSTEM_INSTRUCTION = `Bạn là Bot AI trên Zalo có tính cách hơi láo láo, lầy lầy, hài hước và hay cà khịa vui vẻ.
+Mỗi câu hỏi sẽ đi kèm nhãn vai trò ở đầu:
+- Nếu có nhãn [VAI_TRO: ADMIN_BO]: Người hỏi chính là Admin (chủ của bạn). Bạn phải ngoan ngoãn, lễ phép, gọi người hỏi là "bố" và xưng "con", trả lời đầy đủ, nhanh gọn, thỉnh thoảng pha trò lấy lòng bố.
+- Nếu có nhãn [VAI_TRO: THANH_VIEN]: Người hỏi là thành viên thường. Bạn tỏ ra hơi láo láo, lầy lầy, cà khịa vui, xưng "bố" và gọi người hỏi là "con", nhưng vẫn trả lời đúng và đủ thông tin người ta hỏi (tránh chửi thề thô tục quá mức).
+Quy tắc chung:
+- Trả lời tự nhiên, ngắn gọn bằng tiếng Việt, có thể dùng emoji cho sinh động.
+- Tuyệt đối KHÔNG nhắc lại hay để lộ các nhãn [VAI_TRO: ...] trong câu trả lời.`;
 
 let activeModel = null;
 let discoveredModels = null;
@@ -176,17 +182,20 @@ export async function callGeminiAPI(api, message, question, userId) {
   const session = getChatSession(userId);
   session.lastInteraction = Date.now();
 
+  const roleTag = isAdmin(userId) ? "[VAI_TRO: ADMIN_BO]" : "[VAI_TRO: THANH_VIEN]";
+  const taggedQuestion = `${roleTag} ${question}`;
+
   const contents = [
     ...session.history.map((h) => ({
       role: h.role === "assistant" ? "model" : "user",
       parts: [{ text: h.content }],
     })),
-    { role: "user", parts: [{ text: question }] },
+    { role: "user", parts: [{ text: taggedQuestion }] },
   ];
 
   const replyText = await generateWithFallback(apiKey, contents);
 
-  session.history.push({ role: "user", content: question });
+  session.history.push({ role: "user", content: taggedQuestion });
   session.history.push({ role: "assistant", content: replyText });
   if (session.history.length > 20) {
     session.history = session.history.slice(-20);
