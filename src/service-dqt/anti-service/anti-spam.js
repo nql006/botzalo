@@ -12,11 +12,11 @@ const userMessage = new Map();
 const userMessageTimestamps = new Map();
 const userWarnings = new Map();
 
-const MESSAGE_THRESHOLD = 4;          // 4 tin nhắn trong 5 giây -> spam nhanh
-const MESSAGE_THRESHOLD_REPEATED = 3; // 3 tin nhắn giống nhau trong 10 giây -> spam lặp
-const MESSAGE_THRESHOLD_LONG = 3;     // 3 tin nhắn dài (>100 ký tự) trong 10 giây -> spam dài
+const MESSAGE_THRESHOLD = 3;          // 3 tin nhắn trong 5 giây -> spam nhanh
+const MESSAGE_THRESHOLD_REPEATED = 3; // 3 tin nhắn giống nhau trong 15 giây -> spam lặp
+const MESSAGE_THRESHOLD_LONG = 3;     // 3 tin nhắn dài (>100 ký tự) trong 15 giây -> spam dài
 const TIME_WINDOW_RAPID = 5000;       // 5 giây
-const TIME_WINDOW_HISTORY = 10000;    // 10 giây
+const TIME_WINDOW_HISTORY = 15000;    // 15 giây
 const WARNING_RESET_TIME = 1800000;   // 30 phút giảm 1 cảnh cáo
 
 const SPAM_PATTERNS = {
@@ -42,10 +42,9 @@ export async function antiSpam(
     isAdminBox ||
     kickedUsers.has(userKey) ||
     isSelf ||
-    !botIsAdminBox ||
     isInWhiteList(groupSettings, threadId, senderId)
   ) {
-    return;
+    return false;
   }
 
   if (groupSettings[threadId]?.antiSpam ?? false) {
@@ -88,9 +87,13 @@ export async function antiSpam(
       userMessage.set(userKey, []);
 
       try {
-        // Xóa các tin nhắn spam trong nhóm
-        for (const item of spamMsgsToDelete) {
-          await api.deleteMessage(item.msg, false).catch(() => {});
+        console.log(`[Anti-Spam] Phát hiện ${senderName} (${senderId}) spam (${spamAnalysis.type}) tại nhóm ${threadId} | botIsAdminBox=${botIsAdminBox}`);
+
+        // Xóa các tin nhắn spam trong nhóm nếu bot có quyền Phó/Trưởng nhóm
+        if (botIsAdminBox) {
+          for (const item of spamMsgsToDelete) {
+            await api.deleteMessage(item.msg, false).catch(() => {});
+          }
         }
 
         const warningResult = await handleWarning(
@@ -100,10 +103,11 @@ export async function antiSpam(
           senderId,
           senderName,
           userKey,
-          spamAnalysis.type
+          spamAnalysis.type,
+          botIsAdminBox
         );
 
-        if (warningResult.shouldBlock) {
+        if (warningResult.shouldBlock && botIsAdminBox) {
           await handleSpamDetected(
             api,
             message,
@@ -114,11 +118,13 @@ export async function antiSpam(
             spamAnalysis.type
           );
         }
+        return true;
       } catch (error) {
         console.error("Lỗi khi xử lý spam:", error);
       }
     }
   }
+  return false;
 }
 
 function analyzeSpamBehavior(messages, currentTime) {
@@ -331,7 +337,8 @@ async function handleWarning(
   senderId,
   senderName,
   userKey,
-  spamType
+  spamType,
+  botIsAdminBox = true
 ) {
   if (!userWarnings.has(userKey)) {
     userWarnings.set(userKey, {
@@ -353,18 +360,21 @@ async function handleWarning(
   warning.count++;
   warning.lastWarningTime = currentTime;
 
+  const safeName = senderName || "Thành viên";
   if (warning.count < 3) {
-    let caption = `⚠️ Cảnh cáo ${senderName} (lần ${warning.count}/3)!\nChậm cái tay lại bạn êy, tay hơi nhanh rồi đấy!`;
+    const prefixText = "⚠️ Cảnh cáo ";
+    let caption = `${prefixText}${safeName} (lần ${warning.count}/3)!\nChậm cái tay lại bạn êy, đừng spam tin nhắn!`;
     if (warning.count === 2) {
-      caption = `⚠️ Cảnh cáo ${senderName} (lần 2/3)!\nNhắn chậm lại, thêm 1 lần nữa là bị chặn khỏi nhóm!`;
+      caption = `${prefixText}${safeName} (lần 2/3)!\nNhắn chậm lại, thêm 1 lần nữa là bị chặn khỏi nhóm!`;
+    }
+    if (!botIsAdminBox) {
+      caption += "\n(Lưu ý: Hãy cấp quyền Phó nhóm cho Bot để Bot có thể xóa tin & chặn spam)";
     }
     await api.sendMessage(
       {
         msg: caption,
-        mentions: [
-          MessageMention(senderId, senderName.length, "⚠️ Cảnh cáo ".length),
-        ],
-        ttl: 10000,
+        mentions: senderName ? [MessageMention(senderId, safeName.length, prefixText.length)] : [],
+        ttl: 15000,
       },
       threadId,
       MessageType.GroupMessage
@@ -372,6 +382,17 @@ async function handleWarning(
     return { shouldBlock: false };
   } else {
     userWarnings.delete(userKey);
+    if (!botIsAdminBox) {
+      await api.sendMessage(
+        {
+          msg: `🚫 ${safeName} đã vi phạm spam 3/3 lần! (Bot cần quyền Phó nhóm để tự động chặn thành viên này)`,
+          ttl: 15000,
+        },
+        threadId,
+        MessageType.GroupMessage
+      );
+      return { shouldBlock: false };
+    }
     return { shouldBlock: true };
   }
 }

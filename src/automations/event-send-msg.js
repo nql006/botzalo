@@ -170,8 +170,8 @@ export async function messagesUser(api, message) {
       let groupInfo = {};
       if (threadId) {
         groupInfo = await getGroupInfoData(api, threadId);
-        groupAdmins = await getGroupAdmins(groupInfo);
-        botIsAdminBox = groupAdmins.includes(idBot.toString());
+        groupAdmins = (await getGroupAdmins(groupInfo)).map(String);
+        botIsAdminBox = groupAdmins.includes(String(idBot));
         nameGroup = groupInfo.name;
         isAdminBox = isAdmin(senderId, threadId, groupAdmins);
       }
@@ -195,7 +195,8 @@ export async function messagesUser(api, message) {
       }
 
       let handleChat = true;
-      handleChat = !(await handleMute(api, message, groupSettings, isAdminBox, botIsAdminBox, isSelf));
+      handleChat = !(await antiSpam(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf));
+      handleChat = handleChat && !(await handleMute(api, message, groupSettings, isAdminBox, botIsAdminBox, isSelf));
       handleChat = handleChat && !(await antiBadWord(api, message, groupSettings, isAdminBox, botIsAdminBox, isSelf));
       handleChat = handleChat && !(await superCheckBox(api, message, isSelf, botIsAdminBox, isAdminBox));
       handleChat = handleChat && !isUserBlocked(senderId);
@@ -290,7 +291,6 @@ export async function messagesUser(api, message) {
       await Promise.all([
         antiNotText(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf),
         antiLink(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf),
-        antiSpam(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf),
         antiNude(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf)
       ]);
       break;
