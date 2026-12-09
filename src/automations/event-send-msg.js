@@ -1,7 +1,7 @@
 import schedule from "node-schedule";
 import { MessageMention, MessageType } from "zlbotdqt";
 
-import { getConnectedClientsCount, getIO, recordInboxMessage } from "../web-service/web-server.js";
+import { getConnectedClientsCount, getIO, recordInboxMessage, getAutoReplyPrivateConfig } from "../web-service/web-server.js";
 
 import { getBotId, isAdmin, admins, checkDisableProphylacticConfig } from "../index.js";
 
@@ -51,23 +51,28 @@ async function canReplyToUser(senderId) {
 
 export async function checkAndSendBusinessCard(api, senderId, senderName) {
   if (isAdmin(senderId)) return false;
+  const autoCfg = getAutoReplyPrivateConfig();
+  if (!autoCfg.enabled) return false;
+
   const currentTime = Date.now();
   const lastSentTime = lastBusinessCardTime.get(senderId);
 
   if (!lastSentTime || currentTime - lastSentTime >= BUSINESS_CARD_COOLDOWN) {
     lastBusinessCardTime.set(senderId, currentTime);
     const idBot = getBotId();
-    if (admins.length == 0 || (admins.length == 1 && admins.includes(idBot.toString()))) return false;
-    await api.sendMessage(
-      {
-        msg: `Xin chào ${senderName}! Nếu bạn cần hỗ trợ, vui lòng liên hệ Admin qua danh thiếp bên dưới:`,
-      },
-      senderId,
-      MessageType.DirectMessage
-    );
-    for (const userId of admins) {
-      if (userId != idBot) {
-        await api.sendBusinessCard(null, userId, null, MessageType.DirectMessage, senderId);
+    const replyMsg = String(autoCfg.message || "").replace(/\{name\}/g, senderName || "bạn");
+    if (replyMsg) {
+      await api.sendMessage(
+        { msg: replyMsg },
+        senderId,
+        MessageType.DirectMessage
+      );
+    }
+    if (autoCfg.sendBusinessCard && admins.length > 0) {
+      for (const userId of admins) {
+        if (userId != idBot) {
+          await api.sendBusinessCard(null, userId, null, MessageType.DirectMessage, senderId);
+        }
       }
     }
     return true;

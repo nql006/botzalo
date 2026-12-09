@@ -280,6 +280,20 @@
 
         <!-- TAB: INBOX -->
         <section id="tab-inbox" class="tab">
+          <div class="card" style="margin-bottom:14px">
+            <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+              <strong style="font-size:14px"><i class="fas fa-robot" style="color:#3b82f6"></i> Tự động trả lời tin nhắn riêng:</strong>
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="autoReplyPrivateCheck" /> Bật tự động trả lời
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="autoReplyCardCheck" checked /> Kèm danh thiếp Admin
+              </label>
+              <button id="saveAutoReplyBtn" class="btn btn-sm" style="margin-left:auto"><i class="fas fa-save"></i> Lưu cài đặt</button>
+            </div>
+            <input id="autoReplyMsgInput" class="input" placeholder="Xin chào {name}! Nếu bạn cần hỗ trợ, vui lòng liên hệ Admin qua danh thiếp bên dưới:" />
+          </div>
+
           <div class="inbox-layout">
             <div class="card inbox-sidebar">
               <div class="card-header" style="margin-bottom:10px">
@@ -1198,11 +1212,31 @@
     async function loadInbox() {
       try {
         const d = await apiFetch("/api/inbox/conversations");
-        if (!d.ok) return;
-        inboxConversations = d.conversations || [];
-        renderInboxList();
+        if (d.ok) {
+          inboxConversations = d.conversations || [];
+          renderInboxList();
+        }
+        const ar = await apiFetch("/api/inbox/auto-reply");
+        if (ar.ok && ar.config) {
+          document.getElementById("autoReplyPrivateCheck").checked = Boolean(ar.config.enabled);
+          document.getElementById("autoReplyCardCheck").checked = ar.config.sendBusinessCard !== false;
+          document.getElementById("autoReplyMsgInput").value = ar.config.message || "";
+        }
       } catch {}
     }
+
+    document.getElementById("saveAutoReplyBtn").onclick = async () => {
+      const d = await apiFetch("/api/inbox/auto-reply", {
+        method: "POST",
+        body: JSON.stringify({
+          enabled: document.getElementById("autoReplyPrivateCheck").checked,
+          sendBusinessCard: document.getElementById("autoReplyCardCheck").checked,
+          message: document.getElementById("autoReplyMsgInput").value.trim(),
+        }),
+      });
+      if (d.ok) toast(d.message);
+      else toast("Lỗi: " + (d.error || "Không lưu được"));
+    };
 
     function renderInboxList() {
       const totalUnread = inboxConversations.reduce((sum, c) => sum + (c.unread || 0), 0);

@@ -176,7 +176,39 @@ const DEFAULT_PANEL_CONFIG = {
   port: 3300,
   username: "admin",
   password: "nql123456",
+  autoReplyPrivate: {
+    enabled: false,
+    sendBusinessCard: true,
+    message: "Xin chào {name}! Nếu bạn cần hỗ trợ, vui lòng liên hệ Admin qua danh thiếp bên dưới:",
+  },
 };
+
+export function getAutoReplyPrivateConfig() {
+  const cfg = loadPanelConfig();
+  return {
+    ...DEFAULT_PANEL_CONFIG.autoReplyPrivate,
+    ...(cfg.autoReplyPrivate || {}),
+  };
+}
+
+export async function setAutoReplyPrivateConfig(patch) {
+  const cfg = loadPanelConfig();
+  const current = {
+    ...DEFAULT_PANEL_CONFIG.autoReplyPrivate,
+    ...(cfg.autoReplyPrivate || {}),
+  };
+  cfg.autoReplyPrivate = {
+    enabled: patch?.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
+    sendBusinessCard:
+      patch?.sendBusinessCard !== undefined ? Boolean(patch.sendBusinessCard) : current.sendBusinessCard,
+    message:
+      typeof patch?.message === "string" && patch.message.trim()
+        ? patch.message.trim()
+        : current.message,
+  };
+  await savePanelConfig(cfg);
+  return cfg.autoReplyPrivate;
+}
 
 function loadPanelConfig() {
   try {
@@ -505,6 +537,23 @@ export async function startWebServer(api) {
   });
 
   // --- Hop thu / Tra loi tin nhan rieng voi Bot ---
+  app.get("/api/inbox/auto-reply", requireAuth, (req, res) => {
+    res.json({ ok: true, config: getAutoReplyPrivateConfig() });
+  });
+
+  app.post("/api/inbox/auto-reply", requireAuth, async (req, res) => {
+    try {
+      const saved = await setAutoReplyPrivateConfig(req.body || {});
+      res.json({
+        ok: true,
+        config: saved,
+        message: `Đã ${saved.enabled ? "BẬT" : "TẮT"} tự động trả lời tin nhắn riêng!`,
+      });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
   app.get("/api/inbox/conversations", requireAuth, (req, res) => {
     const list = [...inboxStore.values()]
       .sort((a, b) => (b.lastTime || 0) - (a.lastTime || 0))
