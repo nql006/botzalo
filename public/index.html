@@ -1295,10 +1295,14 @@
           logEl.textContent = "LỖI: " + (d.error || "Thất bại");
           return;
         }
+        const pendingCount = d.pendingCount || 0;
         logEl.textContent =
-          `Hoàn tất: Thành công ${d.successCount} | Thất bại ${d.failCount}\n` +
-          (d.results || []).map((r) => `${r.ok ? "[OK]" : "[LOI]"} ${r.link} -> ${r.ok ? r.message : r.error}`).join("\n");
-        toast(`Đã vào ${d.successCount}/${links.length} nhóm!`);
+          `Hoàn tất: Đã vào ${d.successCount} | Chờ duyệt ${pendingCount} | Thất bại ${d.failCount}\n` +
+          (d.results || []).map((r) => {
+            const tag = r.pending ? "[CHỜ DUYỆT]" : (r.ok ? "[OK]" : "[LỖI]");
+            return `${tag} ${r.link} -> ${r.ok ? r.message : r.error}`;
+          }).join("\n");
+        toast(`Đã vào ${d.successCount}, chờ duyệt ${pendingCount}, lỗi ${d.failCount}`);
         socket.emit("getAllGroups", true);
       } catch (e) {
         logEl.textContent = "LỖI: " + e.message;

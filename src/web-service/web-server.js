@@ -683,6 +683,7 @@ export async function startWebServer(api) {
       const safeDelay = Math.max(800, Math.min(Number(delayMs) || 2000, 30000));
       const results = [];
       let successCount = 0;
+      let pendingCount = 0;
       let failCount = 0;
 
       for (let i = 0; i < links.length; i++) {
@@ -690,17 +691,28 @@ export async function startWebServer(api) {
         if (!link) continue;
         try {
           await api.joinGroup(link);
-          results.push({ link, ok: true, message: "Đã tham gia nhóm thành công!" });
+          results.push({ link, ok: true, pending: false, message: "Đã tham gia nhóm thành công!" });
           successCount++;
         } catch (err) {
-          results.push({ link, ok: false, error: err.message });
-          failCount++;
+          const errMsg = String(err?.message || "");
+          if (/waiting for approve|approve|phê duyệt|chờ duyệt/i.test(errMsg) || err?.code === 240) {
+            results.push({
+              link,
+              ok: true,
+              pending: true,
+              message: "Đã gửi yêu cầu vào nhóm — đang chờ quản trị viên phê duyệt!",
+            });
+            pendingCount++;
+          } else {
+            results.push({ link, ok: false, pending: false, error: errMsg });
+            failCount++;
+          }
         }
         if (i < links.length - 1) await sleepMs(safeDelay);
       }
 
       cachedGroups = null;
-      res.json({ ok: true, successCount, failCount, results });
+      res.json({ ok: true, successCount, pendingCount, failCount, results });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message });
     }
