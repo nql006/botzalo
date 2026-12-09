@@ -198,6 +198,7 @@
         </div>
         <button class="nav-btn active" data-tab="dashboard"><i class="fas fa-tachometer-alt"></i> Tổng quan</button>
         <button class="nav-btn" data-tab="groups"><i class="fas fa-users"></i> Quản lý Nhóm</button>
+        <button class="nav-btn" data-tab="tools"><i class="fas fa-user-plus"></i> Quét TV / Kết Bạn / Vào Nhóm</button>
         <button class="nav-btn" data-tab="messaging"><i class="fas fa-paper-plane"></i> Gửi Tin Nhắn</button>
         <button class="nav-btn" data-tab="commands"><i class="fas fa-terminal"></i> Quản lý Lệnh</button>
         <button class="nav-btn" data-tab="admins"><i class="fas fa-user-shield"></i> Quản lý Admin</button>
@@ -266,6 +267,80 @@
               </div>
             </div>
             <div id="groupList" class="group-list">Đang tải danh sách nhóm...</div>
+          </div>
+        </section>
+
+        <!-- TAB: TOOLS (QUET TV / KET BAN / VAO NHOM) -->
+        <section id="tab-tools" class="tab">
+          <div class="card" style="margin-bottom:16px">
+            <div class="card-header">
+              <h3><i class="fas fa-search" style="color:#10b981"></i> Quét Danh Sách Thành Viên Nhóm</h3>
+              <span class="badge" id="scanResultBadge">0 thành viên</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-bottom:12px">
+              <select id="scanGroupSelect" class="input">
+                <option value="">-- Chọn nhóm Bot đang tham gia --</option>
+              </select>
+              <input id="scanGroupLink" class="input" placeholder="Hoặc dán link nhóm: https://zalo.me/g/..." />
+              <button id="scanMembersBtn" class="btn btn-success"><i class="fas fa-radar"></i> Quét thành viên</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+              <input id="memberFilterInput" class="input" style="width:220px" placeholder="Lọc theo tên / UID..." />
+              <button id="selectAllMembersBtn" class="btn btn-ghost btn-sm">Chọn tất cả</button>
+              <button id="clearMembersBtn" class="btn btn-ghost btn-sm">Bỏ chọn</button>
+              <button id="copyUidsBtn" class="btn btn-ghost btn-sm"><i class="fas fa-copy"></i> Copy UID đã chọn</button>
+              <button id="pushToFriendBtn" class="btn btn-sm"><i class="fas fa-user-plus"></i> Đưa sang Kết Bạn (<span id="selectedMemberCount">0</span>)</button>
+            </div>
+            <div class="table-wrap" style="max-height:320px">
+              <table>
+                <thead>
+                  <tr><th style="width:36px">Chọn</th><th>Thành viên</th><th>UID</th><th>Vai trò</th></tr>
+                </thead>
+                <tbody id="scannedMembersBody">
+                  <tr><td colspan="4" style="color:var(--muted)">Chọn nhóm hoặc dán link rồi bấm "Quét thành viên".</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-user-plus" style="color:#3b82f6"></i> Gửi Lời Mời Kết Bạn</h3>
+              </div>
+              <div class="field">
+                <label>Danh sách UID hoặc SĐT Zalo (mỗi dòng 1 người)</label>
+                <textarea id="friendTargetsInput" rows="5" placeholder="2003194895985042364&#10;0377439246"></textarea>
+              </div>
+              <div class="field" style="display:grid;grid-template-columns:2fr 1fr;gap:10px">
+                <div>
+                  <label>Lời nhắn kết bạn</label>
+                  <input id="friendMsgInput" class="input" value="Xin chào, mình kết bạn nhé!" />
+                </div>
+                <div>
+                  <label>Độ trễ (giây/người)</label>
+                  <input id="friendDelayInput" type="number" class="input" value="3" min="1" />
+                </div>
+              </div>
+              <button id="sendFriendReqBtn" class="btn btn-success"><i class="fas fa-paper-plane"></i> Gửi Kết Bạn</button>
+              <pre id="friendReqLog" style="margin-top:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:12px;color:#93c5fd;max-height:180px;overflow:auto;white-space:pre-wrap">Chưa gửi yêu cầu nào.</pre>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-sign-in-alt" style="color:#f59e0b"></i> Tham Gia Nhóm Bằng Link</h3>
+              </div>
+              <div class="field">
+                <label>Danh sách link nhóm Zalo (mỗi dòng 1 link)</label>
+                <textarea id="joinLinksInput" rows="5" placeholder="https://zalo.me/g/xxxxxx&#10;https://zalo.me/g/yyyyyy"></textarea>
+              </div>
+              <div class="field">
+                <label>Độ trễ giữa các nhóm (giây)</label>
+                <input id="joinDelayInput" type="number" class="input" value="2" min="1" style="max-width:160px" />
+              </div>
+              <button id="joinGroupsBtn" class="btn btn-warn"><i class="fas fa-door-open"></i> Vào Nhóm Ngay</button>
+              <pre id="joinGroupLog" style="margin-top:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:12px;color:#fcd34d;max-height:180px;overflow:auto;white-space:pre-wrap">Chưa có thao tác nào.</pre>
+            </div>
           </div>
         </section>
 
@@ -564,6 +639,7 @@
       socket.on("groupsList", (groups) => {
         allGroups = groups || [];
         renderGroups();
+        populateScanGroupDropdown();
         if (msgMode === "groups") renderTargets();
       });
       socket.on("friendsList", (friends) => {
@@ -953,10 +1029,148 @@
       toast(d.message || "Đang khởi động lại...");
     };
 
+    // Tools: Scan Members, Send Friend Request, Join Group
+    let scannedMembers = [];
+    const selectedMemberUids = new Set();
+
+    function populateScanGroupDropdown() {
+      const sel = document.getElementById("scanGroupSelect");
+      const currentVal = sel.value;
+      sel.innerHTML = `<option value="">-- Chọn nhóm Bot đang tham gia (${allGroups.length}) --</option>` +
+        allGroups.map((g) => `<option value="${g.groupId}">${escapeHtml(g.name || g.groupId)} (${g.totalMember || 0} TV)</option>`).join("");
+      if (currentVal) sel.value = currentVal;
+    }
+
+    function renderScannedMembers() {
+      const q = (document.getElementById("memberFilterInput").value || "").toLowerCase();
+      const filtered = scannedMembers.filter(
+        (m) => (m.displayName || "").toLowerCase().includes(q) || String(m.uid).includes(q)
+      );
+      document.getElementById("selectedMemberCount").textContent = selectedMemberUids.size;
+      const body = document.getElementById("scannedMembersBody");
+      if (!filtered.length) {
+        body.innerHTML = `<tr><td colspan="4" style="color:var(--muted)">Không có thành viên nào khớp.</td></tr>`;
+        return;
+      }
+      body.innerHTML = filtered.map((m) => `
+        <tr>
+          <td><input type="checkbox" ${selectedMemberUids.has(m.uid) ? "checked" : ""} onchange="toggleScannedMember('${m.uid}', this.checked)" /></td>
+          <td style="display:flex;align-items:center;gap:8px">
+            <img src="${m.avatar || ""}" style="width:26px;height:26px;border-radius:50%;object-fit:cover;background:var(--panel-2)" onerror="this.style.visibility='hidden'" />
+            <span>${escapeHtml(m.displayName || m.uid)}</span>
+          </td>
+          <td><code>${escapeHtml(m.uid)}</code></td>
+          <td>${m.isAdmin ? '<span class="badge" style="color:#fbbf24">Quản trị</span>' : '<span style="color:var(--muted)">Thành viên</span>'}</td>
+        </tr>`).join("");
+    }
+
+    window.toggleScannedMember = (uid, checked) => {
+      if (checked) selectedMemberUids.add(uid); else selectedMemberUids.delete(uid);
+      document.getElementById("selectedMemberCount").textContent = selectedMemberUids.size;
+    };
+
+    document.getElementById("memberFilterInput").oninput = renderScannedMembers;
+    document.getElementById("selectAllMembersBtn").onclick = () => {
+      scannedMembers.forEach((m) => selectedMemberUids.add(m.uid));
+      renderScannedMembers();
+    };
+    document.getElementById("clearMembersBtn").onclick = () => {
+      selectedMemberUids.clear();
+      renderScannedMembers();
+    };
+    document.getElementById("copyUidsBtn").onclick = async () => {
+      const list = selectedMemberUids.size ? [...selectedMemberUids] : scannedMembers.map((m) => m.uid);
+      if (!list.length) return toast("Chưa có UID nào để copy!");
+      await navigator.clipboard.writeText(list.join("\n"));
+      toast(`Đã copy ${list.length} UID vào clipboard!`);
+    };
+    document.getElementById("pushToFriendBtn").onclick = () => {
+      if (!selectedMemberUids.size) return toast("Hãy tick chọn thành viên trước!");
+      document.getElementById("friendTargetsInput").value = [...selectedMemberUids].join("\n");
+      toast(`Đã đưa ${selectedMemberUids.size} UID sang khung Gửi Kết Bạn!`);
+    };
+
+    document.getElementById("scanMembersBtn").onclick = async () => {
+      const groupId = document.getElementById("scanGroupSelect").value;
+      const link = document.getElementById("scanGroupLink").value.trim();
+      if (!groupId && !link) return toast("Chọn 1 nhóm hoặc dán link nhóm Zalo!");
+      document.getElementById("scannedMembersBody").innerHTML = `<tr><td colspan="4">Đang quét danh sách thành viên...</td></tr>`;
+      try {
+        const d = await apiFetch("/api/group/scan-members", {
+          method: "POST",
+          body: JSON.stringify({ groupId, link }),
+        });
+        if (!d.ok) {
+          document.getElementById("scannedMembersBody").innerHTML = `<tr><td colspan="4" style="color:#f87171">Lỗi: ${escapeHtml(d.error || "Không quét được")}</td></tr>`;
+          return;
+        }
+        scannedMembers = d.members || [];
+        selectedMemberUids.clear();
+        document.getElementById("scanResultBadge").textContent = `${scannedMembers.length} thành viên (${d.groupName || ""})`;
+        renderScannedMembers();
+        toast(`Đã quét xong ${scannedMembers.length} thành viên!`);
+      } catch (e) {
+        toast("Lỗi quét thành viên: " + e.message);
+      }
+    };
+
+    document.getElementById("sendFriendReqBtn").onclick = async () => {
+      const raw = document.getElementById("friendTargetsInput").value.trim();
+      const targets = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      if (!targets.length) return toast("Nhập ít nhất 1 UID hoặc SĐT!");
+      const message = document.getElementById("friendMsgInput").value.trim();
+      const delayMs = Number(document.getElementById("friendDelayInput").value || 3) * 1000;
+      const logEl = document.getElementById("friendReqLog");
+      logEl.textContent = `Đang gửi lời mời kết bạn tới ${targets.length} người...`;
+      try {
+        const d = await apiFetch("/api/friend/send-request", {
+          method: "POST",
+          body: JSON.stringify({ targets, message, delayMs }),
+        });
+        if (!d.ok) {
+          logEl.textContent = "LỖI: " + (d.error || "Thất bại");
+          return;
+        }
+        logEl.textContent =
+          `Hoàn tất: Thành công ${d.successCount} | Thất bại ${d.failCount}\n` +
+          (d.results || []).map((r) => `${r.ok ? "[OK]" : "[LOI]"} ${r.target} -> ${r.ok ? r.message : r.error}`).join("\n");
+        toast(`Đã gửi kết bạn: ${d.successCount} thành công, ${d.failCount} lỗi`);
+      } catch (e) {
+        logEl.textContent = "LỖI: " + e.message;
+      }
+    };
+
+    document.getElementById("joinGroupsBtn").onclick = async () => {
+      const raw = document.getElementById("joinLinksInput").value.trim();
+      const links = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      if (!links.length) return toast("Nhập ít nhất 1 link nhóm Zalo!");
+      const delayMs = Number(document.getElementById("joinDelayInput").value || 2) * 1000;
+      const logEl = document.getElementById("joinGroupLog");
+      logEl.textContent = `Đang tham gia ${links.length} nhóm...`;
+      try {
+        const d = await apiFetch("/api/group/join", {
+          method: "POST",
+          body: JSON.stringify({ links, delayMs }),
+        });
+        if (!d.ok) {
+          logEl.textContent = "LỖI: " + (d.error || "Thất bại");
+          return;
+        }
+        logEl.textContent =
+          `Hoàn tất: Thành công ${d.successCount} | Thất bại ${d.failCount}\n` +
+          (d.results || []).map((r) => `${r.ok ? "[OK]" : "[LOI]"} ${r.link} -> ${r.ok ? r.message : r.error}`).join("\n");
+        toast(`Đã vào ${d.successCount}/${links.length} nhóm!`);
+        socket.emit("getAllGroups", true);
+      } catch (e) {
+        logEl.textContent = "LỖI: " + e.message;
+      }
+    };
+
     // Navigation
     const titles = {
       dashboard: "Tổng quan hệ thống",
       groups: "Quản lý Nhóm & Tính năng Anti",
+      tools: "Quét Thành Viên / Gửi Kết Bạn / Vào Nhóm",
       messaging: "Gửi Tin Nhắn & Gửi Hàng Loạt",
       commands: "Quản lý Lệnh & Prefix",
       admins: "Quản lý Admin Cấp Cao",

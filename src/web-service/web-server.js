@@ -358,6 +358,168 @@ export async function startWebServer(api) {
     setTimeout(() => process.exit(0), 600);
   });
 
+  // --- Quet thanh vien nhom, Gui ket ban, Vao nhom ---
+  const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  app.post("/api/group/scan-members", requireAuth, async (req, res) => {
+    try {
+      const { groupId, link } = req.body || {};
+      const members = [];
+      let groupName = "";
+      let totalMember = 0;
+
+      if (link && String(link).trim()) {
+        const cleanLink = String(link).trim();
+        let page = 1;
+        let hasMore = true;
+        while (hasMore && page <= 10) {
+          const info = await api.getInfoGroupByLink(cleanLink, { page });
+          if (!info) break;
+          if (page === 1) {
+            groupName = info.name || cleanLink;
+            totalMember = info.totalMember || 0;
+          }
+          const pageMems = info.currentMems || [];
+          for (const m of pageMems) {
+            const uid = String(m.id || m.uid || "");
+            if (uid && !members.some((x) => x.uid === uid)) {
+              members.push({
+                uid,
+                displayName: m.dName || m.displayName || m.zaloName || uid,
+                zaloName: m.zaloName || m.dName || "",
+                avatar: m.avatar || "",
+                isAdmin: false,
+              });
+            }
+          }
+          hasMore = Boolean(info.hasMoreMember) && pageMems.length > 0;
+          page++;
+        }
+        return res.json({ ok: true, groupName, totalMember: totalMember || members.length, members });
+      }
+
+      if (!groupId) {
+        return res.status(400).json({ ok: false, error: "Vui lòng chọn nhóm hoặc nhập link nhóm." });
+      }
+
+      const gInfoRes = await api.getGroupInfo(groupId);
+      const gInfo = gInfoRes?.gridInfoMap?.[groupId];
+      if (!gInfo) {
+        return res.status(404).json({ ok: false, error: "Không lấy được thông tin nhóm." });
+      }
+      groupName = gInfo.name || String(groupId);
+      totalMember = gInfo.totalMember || 0;
+      const adminSet = new Set([
+        String(gInfo.creatorId || ""),
+        ...(gInfo.adminIds || []).map(String),
+      ]);
+
+      const rawIds = (gInfo.memVerList || []).map((v) => String(v));
+      const chunkSize = 50;
+      for (let i = 0; i < rawIds.length; i += chunkSize) {
+        const chunk = rawIds.slice(i, i + chunkSize);
+        try {
+          const profRes = await api.getGroupMembers(chunk);
+          const profiles = profRes?.profiles || {};
+          for (const uid of Object.keys(profiles)) {
+            const p = profiles[uid];
+            members.push({
+              uid: String(uid),
+              displayName: p.displayName || p.zaloName || uid,
+              zaloName: p.zaloName || "",
+              avatar: p.avatar || "",
+              isAdmin: adminSet.has(String(uid)),
+            });
+          }
+        } catch (chunkErr) {
+          console.error("Lỗi quét batch thành viên:", chunkErr.message);
+        }
+      }
+
+      res.json({ ok: true, groupId, groupName, totalMember: totalMember || members.length, members });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post("/api/friend/send-request", requireAuth, async (req, res) => {
+    try {
+      const { targets, message = "Xin chào, mình kết bạn nhé!", delayMs = 2000 } = req.body || {};
+      if (!Array.isArray(targets) || targets.length === 0) {
+        return res.status(400).json({ ok: false, error: "Danh sách UID/SĐT trống." });
+      }
+      const msgText = String(message || "Xin chào, mình kết bạn nhé!").trim();
+      const safeDelay = Math.max(800, Math.min(Number(delayMs) || 2000, 30000));
+      const botUid = String(getBotId());
+
+      const results = [];
+      let successCount = 0;
+      let failCount = 0;
+
+      for (let i = 0; i < targets.length; i++) {
+        const raw = String(targets[i] || "").trim();
+        if (!raw) continue;
+        try {
+          let uid = raw;
+          if (/^(0\d{9}|84\d{9})$/.test(raw)) {
+            const found = await api.findUser(raw);
+            uid = found?.uid || found?.userId || found?.id;
+            if (!uid) throw new Error(`Không tìm thấy Zalo cho SĐT ${raw}`);
+          }
+          uid = String(uid);
+          if (uid === botUid) {
+            results.push({ target: raw, uid, ok: false, error: "Bỏ qua (chính là nick Bot)" });
+            failCount++;
+            continue;
+          }
+          await api.sendFriendRequest(uid, msgText);
+          results.push({ target: raw, uid, ok: true, message: "Đã gửi lời mời kết bạn" });
+          successCount++;
+        } catch (err) {
+          results.push({ target: raw, ok: false, error: err.message });
+          failCount++;
+        }
+        if (i < targets.length - 1) await sleepMs(safeDelay);
+      }
+
+      res.json({ ok: true, successCount, failCount, results });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post("/api/group/join", requireAuth, async (req, res) => {
+    try {
+      const { links, delayMs = 2000 } = req.body || {};
+      if (!Array.isArray(links) || links.length === 0) {
+        return res.status(400).json({ ok: false, error: "Vui lòng nhập ít nhất 1 link nhóm Zalo." });
+      }
+      const safeDelay = Math.max(800, Math.min(Number(delayMs) || 2000, 30000));
+      const results = [];
+      let successCount = 0;
+      let failCount = 0;
+
+      for (let i = 0; i < links.length; i++) {
+        const link = String(links[i] || "").trim();
+        if (!link) continue;
+        try {
+          await api.joinGroupByLink(link);
+          results.push({ link, ok: true, message: "Đã tham gia nhóm thành công!" });
+          successCount++;
+        } catch (err) {
+          results.push({ link, ok: false, error: err.message });
+          failCount++;
+        }
+        if (i < links.length - 1) await sleepMs(safeDelay);
+      }
+
+      cachedGroups = null;
+      res.json({ ok: true, successCount, failCount, results });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
   // --- Git Auto-Update ---
   app.get("/api/git/status", requireAuth, async (req, res) => {
     try {
