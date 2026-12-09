@@ -373,7 +373,7 @@ export async function startWebServer(api) {
         let page = 1;
         let hasMore = true;
         while (hasMore && page <= 10) {
-          const info = await api.getInfoGroupByLink(cleanLink, { page });
+          const info = await api.getGroupInfoByLink(cleanLink, { page });
           if (!info) break;
           if (page === 1) {
             groupName = info.name || cleanLink;
