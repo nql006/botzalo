@@ -59,6 +59,7 @@ import {
 import { MessageType } from "../api-zalo/models/Message.js";
 import { sendBulkMessage, stopBulkMessage } from "./bulk-message.js";
 import { changeStatusConfig } from "./change-status-config.js";
+import { getAllowedLinkDomains, setAllowedLinkDomains } from "../service-dqt/anti-service/anti-link.js";
 import { admins, getBotId, getCommandConfig, reloadCommandConfig } from "../index.js";
 import { getGlobalPrefix, setGlobalPrefix } from "../service-dqt/service.js";
 
@@ -356,6 +357,21 @@ export async function startWebServer(api) {
   app.post("/api/bot/restart", requireAuth, (req, res) => {
     res.json({ ok: true, message: "Đang khởi động lại bot..." });
     setTimeout(() => process.exit(0), 600);
+  });
+
+  // --- Anti-Link Allowed Domains ---
+  app.get("/api/antilink/domains", requireAuth, (req, res) => {
+    res.json({ ok: true, domains: getAllowedLinkDomains() });
+  });
+
+  app.post("/api/antilink/domains", requireAuth, async (req, res) => {
+    try {
+      const domains = Array.isArray(req.body?.domains) ? req.body.domains : [];
+      const saved = await setAllowedLinkDomains(domains);
+      res.json({ ok: true, domains: saved, message: "Đã lưu danh sách link được phép!" });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
   });
 
   // --- Quet thanh vien nhom, Gui ket ban, Vao nhom ---

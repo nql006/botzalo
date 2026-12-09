@@ -7,8 +7,77 @@ import { getGroupInfoData } from "../info-service/group-info.js";
 import { getUserInfoData } from "../info-service/user-info.js";
 import { isInWhiteList } from "./white-list.js";
 import { removeMention } from "../../utils/format-util.js";
-import { getAntiState } from "./index.js";
+import { getAntiState, updateAntiConfig } from "./index.js";
 import { scanQRCode } from "../utilities/qr-scan.js";
+
+const DEFAULT_ALLOWED_DOMAINS = ["drive.google.com", "mediafire.com"];
+
+export function getAllowedLinkDomains() {
+  const antiState = getAntiState();
+  if (!Array.isArray(antiState.data.allowedLinkDomains)) {
+    antiState.data.allowedLinkDomains = [...DEFAULT_ALLOWED_DOMAINS];
+    antiState.hasChanges = true;
+  }
+  return antiState.data.allowedLinkDomains;
+}
+
+export async function setAllowedLinkDomains(domains) {
+  const antiState = getAntiState();
+  const cleaned = [
+    ...new Set(
+      (domains || [])
+        .map((d) =>
+          String(d || "")
+            .trim()
+            .toLowerCase()
+            .replace(/^https?:\/\//, "")
+            .replace(/^www\./, "")
+            .split("/")[0]
+        )
+        .filter(Boolean)
+    ),
+  ];
+  antiState.data.allowedLinkDomains = cleaned;
+  antiState.hasChanges = true;
+  await updateAntiConfig();
+  return cleaned;
+}
+
+function extractHostname(rawUrl) {
+  try {
+    let urlStr = String(rawUrl || "").trim();
+    if (!urlStr) return "";
+    if (!/^https?:\/\//i.test(urlStr)) urlStr = "https://" + urlStr;
+    const parsed = new URL(urlStr);
+    return parsed.hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return String(rawUrl || "")
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/^www\./, "")
+      .split("/")[0];
+  }
+}
+
+function isUrlAllowed(rawUrl, allowedDomains) {
+  if (!allowedDomains || allowedDomains.length === 0) return false;
+  const host = extractHostname(rawUrl);
+  if (!host) return false;
+  return allowedDomains.some((d) => {
+    const cleanDomain = String(d).toLowerCase().replace(/^www\./, "");
+    return host === cleanDomain || host.endsWith("." + cleanDomain);
+  });
+}
+
+function hasDisallowedLink(text, allowedDomains) {
+  if (!text || typeof text !== "string" || !linkRegex) return false;
+  linkRegex.lastIndex = 0;
+  const matches = text.match(linkRegex);
+  if (!matches || matches.length === 0) return false;
+  // Chi cho phep neu TAT CA link trong tin nhan deu thuoc danh sach domain cho phep
+  return matches.some((url) => !isUrlAllowed(url, allowedDomains));
+}
 
 async function loadLinkRegex() {
   try {
@@ -30,6 +99,8 @@ let linkSendCount = {}; // Đếm số link đã gửi của mỗi người dùn
 let linkSendTime = {}; // Thời gian gửi link của mỗi người dùng
 
 function checkLink(content) {
+  if (!linkRegex || typeof content !== "string") return false;
+  linkRegex.lastIndex = 0;
   return linkRegex.test(content);
 }
 
@@ -73,11 +144,51 @@ export async function handleAntiLinkCommand(
   const threadId = message.threadId;
   let isChangeSetting = false;
   const content = removeMention(message);
-  const status = content.split(" ")[1]?.toLowerCase();
+  const parts = content.trim().split(/\s+/);
+  const subCmd = parts[1]?.toLowerCase();
+  const arg = parts[2]?.toLowerCase();
   if (!groupSettings[threadId]) {
     groupSettings[threadId] = {};
   }
 
+  // Quan ly danh sach domain duoc phep gui (VD: !antilink allow drive.google.com)
+  if (subCmd === "list") {
+    const domains = getAllowedLinkDomains();
+    const text = domains.length
+      ? `✅ Danh sách link được phép gửi:\n- ${domains.join("\n- ")}\n\n(Mọi link khác như nhóm Zalo sẽ bị xóa khi bật Anti-Link)`
+      : "⚠️ Hiện chưa có domain nào được phép (tất cả link đều bị xóa).";
+    await sendMessageStateQuote(api, message, text, true, 300000);
+    return false;
+  }
+
+  if ((subCmd === "allow" || subCmd === "add") && arg) {
+    const current = getAllowedLinkDomains();
+    const updated = await setAllowedLinkDomains([...current, arg]);
+    await sendMessageStateQuote(
+      api,
+      message,
+      `✅ Đã thêm "${arg}" vào danh sách link được phép!\nDanh sách hiện tại: ${updated.join(", ")}`,
+      true,
+      300000
+    );
+    return false;
+  }
+
+  if ((subCmd === "remove" || subCmd === "del") && arg) {
+    const cleanArg = arg.replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
+    const current = getAllowedLinkDomains();
+    const updated = await setAllowedLinkDomains(current.filter((d) => d !== cleanArg));
+    await sendMessageStateQuote(
+      api,
+      message,
+      `🗑️ Đã xóa "${cleanArg}" khỏi danh sách link được phép!\nDanh sách còn lại: ${updated.length ? updated.join(", ") : "(trống)"}`,
+      true,
+      300000
+    );
+    return false;
+  }
+
+  const status = subCmd;
   const newStatus =
     status === "on"
       ? true
@@ -87,7 +198,8 @@ export async function handleAntiLinkCommand(
   groupSettings[threadId].removeLinks = newStatus;
   isChangeSetting = true;
   const statusText = newStatus ? "bật" : "tắt";
-  const caption = `Chức năng xóa link đã được ${statusText}!`;
+  const domains = getAllowedLinkDomains();
+  const caption = `Chức năng xóa link đã được ${statusText}!${newStatus && domains.length ? `\nLink được phép: ${domains.join(", ")}` : ""}`;
   await sendMessageStateQuote(api, message, caption, newStatus, 300000);
 
   return isChangeSetting;
@@ -102,20 +214,26 @@ async function handleLinkMessage(
   senderId,
   senderName
 ) {
-  let content = message.data.content;
-  content = content.title ? content.title : content;
+  const rawContent = message.data.content;
+  let content = rawContent?.title ? rawContent.title : rawContent;
   const isRecommendedMessage = message.data.msgType === "chat.recommended";
   const isImage = message.data.msgType === "chat.photo";
   const isPlainText = typeof content === "string";
   let isDeleteLink = false;
   const botId = getBotId();
   const isUserWhiteList = isInWhiteList(groupSettings, threadId, senderId);
+  const allowedDomains = getAllowedLinkDomains();
 
   if (isUserWhiteList) return isDeleteLink;
 
+  // Kiem tra the link / moi nhom Zalo (chat.recommended)
   if (isRecommendedMessage) {
-    await api.deleteMessage(message, false).catch(console.error);
-    isDeleteLink = true;
+    const cardHref = rawContent?.href || "";
+    const cardAllowed = cardHref && isUrlAllowed(cardHref, allowedDomains);
+    if (!cardAllowed) {
+      await api.deleteMessage(message, false).catch(console.error);
+      isDeleteLink = true;
+    }
   }
 
   if (!isDeleteLink && isImage) {
@@ -123,7 +241,7 @@ async function handleLinkMessage(
     if (linkImage) {
       const result = await scanQRCode(linkImage);
       if (result.success) {
-        if (checkLink(result.data.content)) {
+        if (hasDisallowedLink(result.data.content, allowedDomains)) {
           await api.deleteMessage(message, false).catch(console.error);
           isDeleteLink = true;
         }
@@ -131,14 +249,9 @@ async function handleLinkMessage(
     }
   }
 
-  const hasLink = isPlainText && checkLink(content);
-
-  if (!isDeleteLink && hasLink) {
-    const matches = content.match(linkRegex);
-    if (matches) {
-      await api.deleteMessage(message, false).catch(console.error);
-      isDeleteLink = true;
-    }
+  if (!isDeleteLink && isPlainText && hasDisallowedLink(content, allowedDomains)) {
+    await api.deleteMessage(message, false).catch(console.error);
+    isDeleteLink = true;
   }
 
   if (isDeleteLink) {

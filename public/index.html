@@ -258,6 +258,19 @@
 
         <!-- TAB 2: GROUPS -->
         <section id="tab-groups" class="tab">
+          <div class="card" style="margin-bottom:14px">
+            <div class="card-header" style="margin-bottom:8px">
+              <h3><i class="fas fa-link" style="color:#f59e0b"></i> Bộ lọc Anti-Link (Tên miền được phép gửi)</h3>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <input id="allowedDomainsInput" class="input" style="flex:1;min-width:260px" placeholder="drive.google.com, mediafire.com, docs.google.com..." />
+              <button id="saveAllowedDomainsBtn" class="btn btn-sm"><i class="fas fa-save"></i> Lưu danh sách cho phép</button>
+            </div>
+            <div style="font-size:12px;color:var(--muted);margin-top:6px">
+              Ngăn cách bằng dấu phẩy. Khi bật <strong>Chống Link</strong>, chỉ các tên miền trong ô này được phép gửi; mọi link khác (nhóm Zalo <code>zalo.me/g/...</code>, link lạ...) sẽ tự động bị xóa!
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <h3><i class="fas fa-users" style="color:#10b981"></i> Danh sách Nhóm & Tính năng Anti</h3>
@@ -745,6 +758,7 @@
       loadCommands();
       loadAdmins();
       loadGitStatus();
+      loadAllowedDomains();
       loadPanelSettings();
       clearInterval(window._statsTimer);
       window._statsTimer = setInterval(loadStats, 5000);
@@ -1075,6 +1089,31 @@
 
     document.getElementById("gitPullRestartBtn").onclick = () => triggerGitPull(true);
     document.getElementById("gitPullOnlyBtn").onclick = () => triggerGitPull(false);
+
+    // Anti-Link Allowed Domains
+    async function loadAllowedDomains() {
+      try {
+        const d = await apiFetch("/api/antilink/domains");
+        if (d.ok && Array.isArray(d.domains)) {
+          document.getElementById("allowedDomainsInput").value = d.domains.join(", ");
+        }
+      } catch {}
+    }
+
+    document.getElementById("saveAllowedDomainsBtn").onclick = async () => {
+      const raw = document.getElementById("allowedDomainsInput").value || "";
+      const domains = raw.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean);
+      const d = await apiFetch("/api/antilink/domains", {
+        method: "POST",
+        body: JSON.stringify({ domains }),
+      });
+      if (d.ok) {
+        document.getElementById("allowedDomainsInput").value = d.domains.join(", ");
+        toast(d.message);
+      } else {
+        toast("Lỗi: " + (d.error || "Không lưu được"));
+      }
+    };
 
     // Panel Settings
     async function loadPanelSettings() {
