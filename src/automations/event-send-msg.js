@@ -1,7 +1,7 @@
 import schedule from "node-schedule";
 import { MessageMention, MessageType } from "zlbotdqt";
 
-import { getConnectedClientsCount, getIO } from "../web-service/web-server.js";
+import { getConnectedClientsCount, getIO, recordInboxMessage } from "../web-service/web-server.js";
 
 import { getBotId, isAdmin, admins, checkDisableProphylacticConfig } from "../index.js";
 
@@ -113,9 +113,24 @@ export async function messagesUser(api, message) {
 
   switch (message.type) {
     case MessageType.DirectMessage: {
-      if (getConnectedClientsCount() > 0) {
+      let dmAvatar = "";
+      try {
         const userInfo = await api.getGroupMembers([senderId + "_0"]);
-        pushMessageToWebLog(io, "Tin Nhắn Riêng Tư", senderName, content, userInfo.profiles[senderId].avatar);
+        dmAvatar = userInfo?.profiles?.[senderId]?.avatar || "";
+      } catch {}
+      if (!isSelf) {
+        recordInboxMessage({
+          threadId,
+          senderId,
+          senderName,
+          avatar: dmAvatar,
+          content,
+          isSelf: false,
+          timestamp: Date.now(),
+        });
+      }
+      if (getConnectedClientsCount() > 0) {
+        pushMessageToWebLog(io, "Tin Nhắn Riêng Tư", senderName, content, dmAvatar);
       }
       if (contentText) {
         const logMessage = `Có Mesage Riêng tư mới:

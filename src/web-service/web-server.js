@@ -68,6 +68,102 @@ const __dirname = path.dirname(__filename);
 
 const PANEL_CONFIG_PATH = path.join(process.cwd(), "assets", "web-config", "panel-config.json");
 const ADMIN_LIST_PATH = path.join(process.cwd(), "assets", "data", "list_admin.json");
+const INBOX_HISTORY_PATH = path.join(process.cwd(), "assets", "web-config", "inbox-history.json");
+
+const inboxStore = new Map();
+
+function loadInboxStore() {
+  try {
+    if (fsSync.existsSync(INBOX_HISTORY_PATH)) {
+      const raw = JSON.parse(fsSync.readFileSync(INBOX_HISTORY_PATH, "utf8"));
+      for (const [tid, conv] of Object.entries(raw || {})) {
+        inboxStore.set(String(tid), conv);
+      }
+    }
+  } catch {}
+}
+
+let inboxSaveTimer = null;
+function scheduleSaveInbox() {
+  clearTimeout(inboxSaveTimer);
+  inboxSaveTimer = setTimeout(() => {
+    try {
+      const obj = {};
+      for (const [k, v] of inboxStore.entries()) obj[k] = v;
+      fsSync.mkdirSync(path.dirname(INBOX_HISTORY_PATH), { recursive: true });
+      fsSync.writeFileSync(INBOX_HISTORY_PATH, JSON.stringify(obj, null, 2), "utf8");
+    } catch {}
+  }, 500);
+}
+
+loadInboxStore();
+
+export function recordInboxMessage({ threadId, senderId, senderName, avatar, content, isSelf = false, timestamp = Date.now() }) {
+  if (!threadId) return;
+  const tid = String(threadId);
+  const textContent =
+    typeof content === "string"
+      ? content
+      : content?.title || content?.href || (content?.catId ? "[Sticker]" : "[Media/Tệp]");
+
+  let conv = inboxStore.get(tid);
+  if (!conv) {
+    conv = {
+      threadId: tid,
+      name: (!isSelf && senderName) ? senderName : tid,
+      avatar: (!isSelf && avatar) ? avatar : "",
+      lastMessage: textContent,
+      lastTime: timestamp,
+      unread: 0,
+      messages: [],
+    };
+    inboxStore.set(tid, conv);
+  }
+
+  if (!isSelf) {
+    if (senderName) conv.name = senderName;
+    if (avatar) conv.avatar = avatar;
+    conv.unread = (conv.unread || 0) + 1;
+  }
+  conv.lastMessage = textContent;
+  conv.lastTime = timestamp;
+
+  const msgItem = {
+    id: `${timestamp}_${Math.random().toString(36).slice(2, 7)}`,
+    senderId: String(senderId || ""),
+    senderName: senderName || (isSelf ? "Bot" : conv.name),
+    content: textContent,
+    isSelf: Boolean(isSelf),
+    timestamp,
+  };
+  conv.messages.push(msgItem);
+  if (conv.messages.length > 80) {
+    conv.messages = conv.messages.slice(-80);
+  }
+
+  // Gioi han toi da 150 cuoc tro chuyen gan nhat
+  if (inboxStore.size > 150) {
+    const oldestKey = [...inboxStore.entries()].sort((a, b) => a[1].lastTime - b[1].lastTime)[0]?.[0];
+    if (oldestKey) inboxStore.delete(oldestKey);
+  }
+
+  scheduleSaveInbox();
+
+  if (io) {
+    io.emit("inboxMessage", {
+      threadId: tid,
+      conversation: {
+        threadId: conv.threadId,
+        name: conv.name,
+        avatar: conv.avatar,
+        lastMessage: conv.lastMessage,
+        lastTime: conv.lastTime,
+        unread: conv.unread,
+      },
+      message: msgItem,
+    });
+  }
+}
 
 const DEFAULT_PANEL_CONFIG = {
   host: "0.0.0.0",
@@ -362,6 +458,84 @@ export async function startWebServer(api) {
   // --- Anti-Link Allowed Domains ---
   app.get("/api/antilink/domains", requireAuth, (req, res) => {
     res.json({ ok: true, domains: getAllowedLinkDomains() });
+  });
+
+  // --- Hop thu / Tra loi tin nhan rieng voi Bot ---
+  app.get("/api/inbox/conversations", requireAuth, (req, res) => {
+    const list = [...inboxStore.values()]
+      .sort((a, b) => (b.lastTime || 0) - (a.lastTime || 0))
+      .map((c) => ({
+        threadId: c.threadId,
+        name: c.name,
+        avatar: c.avatar,
+        lastMessage: c.lastMessage,
+        lastTime: c.lastTime,
+        unread: c.unread || 0,
+      }));
+    res.json({ ok: true, conversations: list });
+  });
+
+  app.get("/api/inbox/messages/:threadId", requireAuth, (req, res) => {
+    const tid = String(req.params.threadId || "");
+    const conv = inboxStore.get(tid);
+    if (!conv) return res.json({ ok: true, messages: [], conversation: null });
+    conv.unread = 0;
+    scheduleSaveInbox();
+    res.json({
+      ok: true,
+      conversation: {
+        threadId: conv.threadId,
+        name: conv.name,
+        avatar: conv.avatar,
+        lastMessage: conv.lastMessage,
+        lastTime: conv.lastTime,
+        unread: 0,
+      },
+      messages: conv.messages || [],
+    });
+  });
+
+  app.post("/api/inbox/reply", requireAuth, async (req, res) => {
+    try {
+      const threadId = String(req.body?.threadId || "").trim();
+      const message = String(req.body?.message || "").trim();
+      const attachedFiles = [...filePaths];
+      if (!threadId) return res.status(400).json({ ok: false, error: "Thiếu threadId người nhận." });
+      if (!message && attachedFiles.length === 0) {
+        return res.status(400).json({ ok: false, error: "Nhập nội dung tin nhắn hoặc chọn file đính kèm." });
+      }
+      filePaths = [];
+      try {
+        await api.sendMessage(
+          { msg: message, attachments: attachedFiles, ttl: 0, linkOn: true },
+          threadId,
+          MessageType.DirectMessage
+        );
+      } catch (err) {
+        if (attachedFiles.length === 0 && message && typeof api.sendPrivate === "function") {
+          await api.sendPrivate(message, threadId, 0);
+        } else {
+          throw err;
+        }
+      } finally {
+        await deleteFiles(attachedFiles);
+      }
+
+      recordInboxMessage({
+        threadId,
+        senderId: String(getBotId()),
+        senderName: "Bot (Bạn)",
+        content: message || `[Đã gửi ${attachedFiles.length} tệp]`,
+        isSelf: true,
+        timestamp: Date.now(),
+      });
+
+      const conv = inboxStore.get(threadId);
+      if (conv) conv.unread = 0;
+      res.json({ ok: true });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
   });
 
   app.post("/api/antilink/domains", requireAuth, async (req, res) => {
