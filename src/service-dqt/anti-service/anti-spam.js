@@ -296,21 +296,13 @@ async function handleSpamDetected(
 ) {
   let imagePath = null;
   try {
-    // Luôn chặn thành viên trước để đảm bảo kick thành công kể cả khi tạo ảnh lỗi
+    // Luôn chặn thành viên trước để đảm bảo kick thành công
     await api.blockUsers(threadId, [senderId]);
     kickedUsers.add(userKey);
 
-    try {
-      const groupInfo = await getGroupInfoData(api, threadId);
-      const userInfo = await getUserInfoData(api, senderId);
-      imagePath = await cv.createBlockSpamImage(
-        userInfo,
-        groupInfo.name,
-        groupInfo.groupType,
-        userInfo.gender
-      );
-    } catch (imgErr) {
-      console.error("Không thể tạo ảnh thông báo chặn spam:", imgErr.message);
+    // Nếu đã tắt cảnh cáo (warnOnDelete = false) -> chặn âm thầm, KHÔNG gửi ảnh/thông báo vào nhóm
+    if (!getNotifyOptions().warnOnDelete) {
+      return;
     }
 
     let spamMessage = "spam tin nhắn";
@@ -328,39 +320,25 @@ async function handleSpamDetected(
 
     await api.sendMessage(
       {
-        msg: `Thành viên [ ${senderName} ] đã bị chặn do ${spamMessage}! 🚫`,
-        attachments: imagePath ? [imagePath] : [],
+        msg: `🚫 Thành viên [ ${senderName} ] đã bị chặn do ${spamMessage}!`,
+        ttl: 60000,
       },
       threadId,
       MessageType.GroupMessage
     );
-
-    try {
-      await api.sendMessage(
-        {
-          msg: `Bạn đã bị chặn do ${spamMessage}! 🚫\nVui lòng không lặp lại hành vi này.`,
-          attachments: imagePath ? [imagePath] : [],
-        },
-        senderId,
-        MessageType.DirectMessage
-      );
-    } catch (error) {
-      console.error(`Không thể gửi tin nhắn tới ${senderId}:`, error.message);
-    }
   } catch (error) {
     console.error("Lỗi khi xử lý kick spam:", error);
   } finally {
     if (imagePath) {
       await cv.clearImagePath(imagePath);
     }
+    setTimeout(() => {
+      kickedUsers.delete(userKey);
+    }, 5000);
+
+    userMessage.delete(userKey);
+    userMessageTimestamps.delete(userKey);
   }
-
-  setTimeout(() => {
-    kickedUsers.delete(userKey);
-  }, 5000);
-
-  userMessage.delete(userKey);
-  userMessageTimestamps.delete(userKey);
 }
 
 async function handleWarning(

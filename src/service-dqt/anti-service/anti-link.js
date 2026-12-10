@@ -408,40 +408,20 @@ async function updateLinkCount(
 async function blockUser(api, message, threadId, senderId, senderName) {
   try {
     await api.blockUsers(threadId, [senderId]);
-    const groupInfo = await getGroupInfoData(api, threadId);
-    const userInfo = await getUserInfoData(api, senderId);
-    const imagePath = await createBlockSpamLinkImage(
-      userInfo,
-      groupInfo.name,
-      groupInfo.groupType,
-      userInfo.gender
-    );
+
+    // Nếu đã tắt cảnh cáo (warnOnDelete = false) -> chặn âm thầm, KHÔNG gửi ảnh/thông báo vào nhóm
+    if (!getNotifyOptions().warnOnDelete) {
+      return;
+    }
 
     await api.sendMessage(
       {
-        msg: "",
-        attachments: imagePath ? [imagePath] : [],
-        quote: message,
+        msg: `🚫 Thành viên [ ${senderName} ] đã bị chặn khỏi nhóm vì gửi link không hợp lệ quá nhiều lần!`,
+        ttl: 60000,
       },
       threadId,
       MessageType.GroupMessage
     );
-
-    try {
-      await api.sendMessage(
-        {
-          msg: `Chào [ ${senderName} ]\nBạn đã bị chặn khỏi nhóm vì gửi quá nhiều link!`,
-          attachments: imagePath ? [imagePath] : [],
-          quote: message,
-        },
-        senderId,
-        MessageType.DirectMessage
-      );
-    } catch (error) {
-      console.error(`Không thể gửi tin nhắn tới ${senderId}:`, error.message);
-    }
-
-    await clearImagePath(imagePath);
   } catch {
     console.error(`Không thể chặn người dùng ${senderName}`);
   }

@@ -165,26 +165,20 @@ export async function antiAds(api, message, isAdminBox, groupSettings, botIsAdmi
   const botId = getBotId();
   if (rec.count >= cfg.maxViolations && botIsAdminBox && senderId !== botId) {
     adViolations.delete(userKey);
-    let imagePath = null;
     try {
       await api.blockUsers(threadId, [senderId]);
-      try {
-        const groupInfo = await getGroupInfoData(api, threadId);
-        const userInfo = await getUserInfoData(api, senderId);
-        imagePath = await createBlockSpamImage(userInfo, groupInfo.name, groupInfo.groupType, userInfo.gender);
-      } catch {}
-      await api.sendMessage(
-        {
-          msg: `🚫 Thành viên [ ${senderName} ] đã bị chặn khỏi nhóm vì gửi ${detection.reason} quá ${cfg.maxViolations} lần trong ${cfg.memoryMinutes} phút!`,
-          attachments: imagePath ? [imagePath] : [],
-        },
-        threadId,
-        MessageType.GroupMessage
-      );
+      if (getNotifyOptions().warnOnDelete) {
+        await api.sendMessage(
+          {
+            msg: `🚫 Thành viên [ ${senderName} ] đã bị chặn khỏi nhóm vì gửi ${detection.reason} quá ${cfg.maxViolations} lần trong ${cfg.memoryMinutes} phút!`,
+            ttl: 60000,
+          },
+          threadId,
+          MessageType.GroupMessage
+        );
+      }
     } catch (err) {
       console.error("Lỗi chặn quảng cáo:", err.message);
-    } finally {
-      if (imagePath) await clearImagePath(imagePath);
     }
     return true;
   }
