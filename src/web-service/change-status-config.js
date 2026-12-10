@@ -2,6 +2,7 @@ import { initGroupSettings } from "../commands/command.js";
 import { sendMessageState } from "../service-dqt/chat-zalo/chat-style/chat-style.js";
 import { getSettingName } from "../service-dqt/info-service/bot-info.js";
 import { readGroupSettings, writeGroupSettings } from "../utils/io-json.js";
+import { getNotifyOptions } from "../service-dqt/anti-service/index.js";
 
 export const changeStatusConfig = async ({ api, groupId, groupName, command, isActive }) => {
   const groupSettings = readGroupSettings();
@@ -66,7 +67,9 @@ export const changeStatusConfig = async ({ api, groupId, groupName, command, isA
       return;
   }
   writeGroupSettings(groupSettings);
-  await sendStatusBot(api, groupId, command, isActive);
+  if (getNotifyOptions().notifyOnToggle) {
+    await sendStatusBot(api, groupId, command, isActive);
+  }
 };
 
 export async function sendStatusBot(api, threadId, command, newStatus) {

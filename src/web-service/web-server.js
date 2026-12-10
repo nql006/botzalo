@@ -68,6 +68,7 @@ import {
 import { getAntiSpamConfig, setAntiSpamConfig } from "../service-dqt/anti-service/anti-spam.js";
 import { getAntiAdsConfig, setAntiAdsConfig } from "../service-dqt/anti-service/anti-ads.js";
 import { getBadWordsList, setBadWordsList } from "../service-dqt/anti-service/anti-badword.js";
+import { getNotifyOptions, setNotifyOptions } from "../service-dqt/anti-service/index.js";
 import { resetGeminiModel } from "../service-dqt/api-crawl/assistant-ai/gemini.js";
 import { admins, getBotId, getCommandConfig, reloadCommandConfig } from "../index.js";
 import { getGlobalPrefix, setGlobalPrefix } from "../service-dqt/service.js";
@@ -541,7 +542,17 @@ export async function startWebServer(api) {
       },
       antiAds: getAntiAdsConfig(),
       badWords: getBadWordsList(),
+      notifyOptions: getNotifyOptions(),
     });
+  });
+
+  app.post("/api/anti-settings/notify", requireAuth, async (req, res) => {
+    try {
+      const saved = await setNotifyOptions(req.body || {});
+      res.json({ ok: true, notifyOptions: saved, message: "Đã lưu tùy chọn thông báo & cảnh cáo!" });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
   });
 
   app.post("/api/anti-settings/spam", requireAuth, async (req, res) => {

@@ -6,7 +6,7 @@ import * as cv from "../../utils/canvas/index.js";
 import { sendMessageStateQuote } from "../chat-zalo/chat-style/chat-style.js";
 import { isInWhiteList } from "./white-list.js";
 import { removeMention } from "../../utils/format-util.js";
-import { getAntiState, updateAntiConfig } from "./index.js";
+import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
 
 const kickedUsers = new Set();
 const userMessage = new Map();
@@ -395,36 +395,41 @@ async function handleWarning(
   warning.lastWarningTime = currentTime;
 
   const safeName = senderName || "Thành viên";
+  const shouldWarn = getNotifyOptions().warnOnDelete;
   if (warning.count < maxWarnings) {
-    const prefixText = "⚠️ Cảnh cáo ";
-    let caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nChậm cái tay lại bạn êy, đừng spam tin nhắn!`;
-    if (warning.count === maxWarnings - 1) {
-      caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nNhắn chậm lại, thêm 1 lần nữa trong ${cfg.memoryMinutes} phút sẽ bị chặn khỏi nhóm!`;
-    }
-    if (!botIsAdminBox) {
-      caption += "\n(Lưu ý: Hãy cấp quyền Phó nhóm cho Bot để Bot có thể xóa tin & chặn spam)";
-    }
-    await api.sendMessage(
-      {
-        msg: caption,
-        mentions: senderName ? [MessageMention(senderId, safeName.length, prefixText.length)] : [],
-        ttl: 15000,
-      },
-      threadId,
-      MessageType.GroupMessage
-    );
-    return { shouldBlock: false };
-  } else {
-    userWarnings.delete(userKey);
-    if (!botIsAdminBox) {
+    if (shouldWarn) {
+      const prefixText = "⚠️ Cảnh cáo ";
+      let caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nChậm cái tay lại bạn êy, đừng spam tin nhắn!`;
+      if (warning.count === maxWarnings - 1) {
+        caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nNhắn chậm lại, thêm 1 lần nữa trong ${cfg.memoryMinutes} phút sẽ bị chặn khỏi nhóm!`;
+      }
+      if (!botIsAdminBox) {
+        caption += "\n(Lưu ý: Hãy cấp quyền Phó nhóm cho Bot để Bot có thể xóa tin & chặn spam)";
+      }
       await api.sendMessage(
         {
-          msg: `🚫 ${safeName} đã vi phạm spam ${maxWarnings}/${maxWarnings} lần! (Bot cần quyền Phó nhóm để tự động chặn thành viên này)`,
+          msg: caption,
+          mentions: senderName ? [MessageMention(senderId, safeName.length, prefixText.length)] : [],
           ttl: 15000,
         },
         threadId,
         MessageType.GroupMessage
       );
+    }
+    return { shouldBlock: false };
+  } else {
+    userWarnings.delete(userKey);
+    if (!botIsAdminBox) {
+      if (shouldWarn) {
+        await api.sendMessage(
+          {
+            msg: `🚫 ${safeName} đã vi phạm spam ${maxWarnings}/${maxWarnings} lần! (Bot cần quyền Phó nhóm để tự động chặn thành viên này)`,
+            ttl: 15000,
+          },
+          threadId,
+          MessageType.GroupMessage
+        );
+      }
       return { shouldBlock: false };
     }
     return { shouldBlock: true };

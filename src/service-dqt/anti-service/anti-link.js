@@ -7,7 +7,7 @@ import { getGroupInfoData } from "../info-service/group-info.js";
 import { getUserInfoData } from "../info-service/user-info.js";
 import { isInWhiteList } from "./white-list.js";
 import { removeMention } from "../../utils/format-util.js";
-import { getAntiState, updateAntiConfig } from "./index.js";
+import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
 import { scanQRCode } from "../utilities/qr-scan.js";
 import { imageBufferCache } from "../../utils/image-buffer-cache.js";
 import { createWorker } from "tesseract.js";
@@ -400,7 +400,9 @@ async function updateLinkCount(
     return;
   }
 
-  await sendWarningMessage(api, message, senderId, senderName, linkSendCount[userKey], maxViolations, opts.memoryMinutes || 30);
+  if (getNotifyOptions().warnOnDelete) {
+    await sendWarningMessage(api, message, senderId, senderName, linkSendCount[userKey], maxViolations, opts.memoryMinutes || 30);
+  }
 }
 
 async function blockUser(api, message, threadId, senderId, senderName) {

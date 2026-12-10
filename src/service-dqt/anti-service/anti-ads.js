@@ -5,7 +5,7 @@ import { getUserInfoData } from "../info-service/user-info.js";
 import { createBlockSpamImage } from "../../utils/canvas/event-image.js";
 import { clearImagePath } from "../../utils/canvas/index.js";
 import { isInWhiteList } from "./white-list.js";
-import { getAntiState, updateAntiConfig } from "./index.js";
+import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
 import { extractTextFromImage } from "./anti-link.js";
 
 const DEFAULT_AD_KEYWORDS = [
@@ -189,15 +189,17 @@ export async function antiAds(api, message, isAdminBox, groupSettings, botIsAdmi
     return true;
   }
 
-  const prefixText = "⚠️ Cảnh cáo ";
-  await api.sendMessage(
-    {
-      msg: `${prefixText}${senderName} (lần ${rec.count}/${cfg.maxViolations})!\nNhóm cấm gửi ${detection.reason}. Vi phạm ${cfg.maxViolations} lần trong ${cfg.memoryMinutes} phút sẽ bị chặn khỏi nhóm!`,
-      mentions: [MessageMention(senderId, senderName.length, prefixText.length)],
-      ttl: 60000,
-    },
-    threadId,
-    MessageType.GroupMessage
-  );
+  if (getNotifyOptions().warnOnDelete) {
+    const prefixText = "⚠️ Cảnh cáo ";
+    await api.sendMessage(
+      {
+        msg: `${prefixText}${senderName} (lần ${rec.count}/${cfg.maxViolations})!\nNhóm cấm gửi ${detection.reason}. Vi phạm ${cfg.maxViolations} lần trong ${cfg.memoryMinutes} phút sẽ bị chặn khỏi nhóm!`,
+        mentions: [MessageMention(senderId, senderName.length, prefixText.length)],
+        ttl: 60000,
+      },
+      threadId,
+      MessageType.GroupMessage
+    );
+  }
   return true;
 }

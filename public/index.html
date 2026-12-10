@@ -350,6 +350,19 @@
 
         <!-- TAB: PROTECTION SETTINGS -->
         <section id="tab-protection" class="tab">
+          <div class="card" style="margin-bottom:16px">
+            <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
+              <strong style="font-size:14px"><i class="fas fa-bell" style="color:#60a5fa"></i> Tùy chọn Thông báo & Cảnh cáo:</strong>
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="optWarnOnDelete" checked /> Gửi cảnh cáo khi xóa tin vi phạm (Spam / Link / Quảng cáo)
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
+                <input type="checkbox" id="optNotifyOnToggle" checked /> Thông báo vào nhóm khi Bật / Tắt tính năng
+              </label>
+              <button id="saveNotifyOptBtn" class="btn btn-sm" style="margin-left:auto"><i class="fas fa-save"></i> Lưu tùy chọn</button>
+            </div>
+          </div>
+
           <div class="two-col" style="margin-bottom:16px">
             <!-- 1. ANTI SPAM -->
             <div class="card">
@@ -1510,8 +1523,24 @@
           document.getElementById("badWordsInput").value = d.badWords.join(", ");
           document.getElementById("badWordsCount").textContent = d.badWords.length;
         }
+        if (d.notifyOptions) {
+          document.getElementById("optWarnOnDelete").checked = d.notifyOptions.warnOnDelete !== false;
+          document.getElementById("optNotifyOnToggle").checked = d.notifyOptions.notifyOnToggle !== false;
+        }
       } catch {}
     }
+
+    document.getElementById("saveNotifyOptBtn").onclick = async () => {
+      const d = await apiFetch("/api/anti-settings/notify", {
+        method: "POST",
+        body: JSON.stringify({
+          warnOnDelete: document.getElementById("optWarnOnDelete").checked,
+          notifyOnToggle: document.getElementById("optNotifyOnToggle").checked,
+        }),
+      });
+      if (d.ok) toast(d.message);
+      else toast("Lỗi: " + (d.error || "Không lưu được"));
+    };
 
     document.getElementById("saveSpamCfgBtn").onclick = async () => {
       const d = await apiFetch("/api/anti-settings/spam", {

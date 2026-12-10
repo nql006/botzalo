@@ -65,3 +65,27 @@ export async function startAntiConfigCheck() {
 
 // Export state để các module khác có thể truy cập
 export const getAntiState = () => antiState;
+
+const DEFAULT_NOTIFY_OPTIONS = {
+  warnOnDelete: true,    // Gui tin nhan canh cao khi xoa tin vi pham (Link/Spam/Quang cao)
+  notifyOnToggle: true,  // Gui thong bao vao nhom khi bat/tat tinh nang tren Web Panel
+};
+
+export function getNotifyOptions() {
+  if (!antiState.data.notifyOptions || typeof antiState.data.notifyOptions !== "object") {
+    antiState.data.notifyOptions = { ...DEFAULT_NOTIFY_OPTIONS };
+    antiState.hasChanges = true;
+  }
+  return { ...DEFAULT_NOTIFY_OPTIONS, ...antiState.data.notifyOptions };
+}
+
+export async function setNotifyOptions(patch) {
+  const cur = getNotifyOptions();
+  antiState.data.notifyOptions = {
+    warnOnDelete: patch?.warnOnDelete !== undefined ? Boolean(patch.warnOnDelete) : cur.warnOnDelete,
+    notifyOnToggle: patch?.notifyOnToggle !== undefined ? Boolean(patch.notifyOnToggle) : cur.notifyOnToggle,
+  };
+  antiState.hasChanges = true;
+  await saveAntiConfig();
+  return antiState.data.notifyOptions;
+}
