@@ -7,6 +7,24 @@ import { sendMessageStateQuote } from "../chat-zalo/chat-style/chat-style.js";
 import { removeMention } from "../../utils/format-util.js";
 import { getAntiState, updateAntiConfig } from "./index.js";
 
+export function getBadWordsList() {
+  const antiState = getAntiState();
+  if (!Array.isArray(antiState.data.badWords)) {
+    antiState.data.badWords = [];
+  }
+  return antiState.data.badWords;
+}
+
+export async function setBadWordsList(words) {
+  const antiState = getAntiState();
+  antiState.data.badWords = [
+    ...new Set((words || []).map((w) => String(w || "").trim().toLowerCase()).filter(Boolean)),
+  ];
+  antiState.hasChanges = true;
+  await updateAntiConfig();
+  return antiState.data.badWords;
+}
+
 // Hàm kiểm tra từ cấm
 function checkBadWords(content) {
   let badWords = getAntiState()?.data?.badWords || [];

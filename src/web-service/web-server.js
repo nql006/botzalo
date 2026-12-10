@@ -65,6 +65,9 @@ import {
   getAntiLinkOptions,
   setAntiLinkOptions,
 } from "../service-dqt/anti-service/anti-link.js";
+import { getAntiSpamConfig, setAntiSpamConfig } from "../service-dqt/anti-service/anti-spam.js";
+import { getAntiAdsConfig, setAntiAdsConfig } from "../service-dqt/anti-service/anti-ads.js";
+import { getBadWordsList, setBadWordsList } from "../service-dqt/anti-service/anti-badword.js";
 import { resetGeminiModel } from "../service-dqt/api-crawl/assistant-ai/gemini.js";
 import { admins, getBotId, getCommandConfig, reloadCommandConfig } from "../index.js";
 import { getGlobalPrefix, setGlobalPrefix } from "../service-dqt/service.js";
@@ -522,6 +525,48 @@ export async function startWebServer(api) {
       await fs.writeFile(API_KEYS_PATH, JSON.stringify(data, null, 2), "utf8");
       resetGeminiModel();
       res.json({ ok: true, message: "Đã lưu Gemini API Key! Lệnh !gemini có thể dùng ngay lập tức." });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  // --- Tong hop cau hinh bao ve (Anti-Spam, Anti-Link, Anti-Ads, BadWords) ---
+  app.get("/api/anti-settings", requireAuth, (req, res) => {
+    res.json({
+      ok: true,
+      antiSpam: getAntiSpamConfig(),
+      antiLink: {
+        domains: getAllowedLinkDomains(),
+        options: getAntiLinkOptions(),
+      },
+      antiAds: getAntiAdsConfig(),
+      badWords: getBadWordsList(),
+    });
+  });
+
+  app.post("/api/anti-settings/spam", requireAuth, async (req, res) => {
+    try {
+      const saved = await setAntiSpamConfig(req.body || {});
+      res.json({ ok: true, antiSpam: saved, message: "Đã lưu cấu hình Chống Spam!" });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post("/api/anti-settings/ads", requireAuth, async (req, res) => {
+    try {
+      const saved = await setAntiAdsConfig(req.body || {});
+      res.json({ ok: true, antiAds: saved, message: "Đã lưu cấu hình Chống Quảng Cáo!" });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
+    }
+  });
+
+  app.post("/api/anti-settings/badwords", requireAuth, async (req, res) => {
+    try {
+      const words = Array.isArray(req.body?.words) ? req.body.words : [];
+      const saved = await setBadWordsList(words);
+      res.json({ ok: true, badWords: saved, message: `Đã lưu ${saved.length} từ cấm!` });
     } catch (error) {
       res.status(500).json({ ok: false, error: error.message });
     }

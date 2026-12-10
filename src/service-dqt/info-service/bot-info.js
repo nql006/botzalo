@@ -121,6 +121,7 @@ function getBotVersion() {
 function getSettingEmoji(settingKey) {
   const emojiMap = {
     antiSpam: "🔰",
+    antiAds: "📢",
     removeLinks: "🔗",
     filterBadWords: "🚫",
     welcomeGroup: "👋",
@@ -130,6 +131,7 @@ function getSettingEmoji(settingKey) {
     learnEnabled: "💡",
     replyEnabled: "💬",
     activeBot: "🤖",
+    aiReply: "🧠",
     activeGame: "🎮",
     memberApprove: "👥",
     antiNude: "🚫",
@@ -142,8 +144,10 @@ function getSettingEmoji(settingKey) {
 export function getSettingName(settingKey) {
   const nameMap = {
     activeBot: "Tương tác với thành viên",
+    aiReply: "Bot AI trả lời khi @tag",
     activeGame: "bật xử lý tương tác trò chơi",
     antiSpam: "Chống spam",
+    antiAds: "Chống quảng cáo",
     removeLinks: "Chặn liên kết",
     filterBadWords: "Xoá tin nhắn thô tục",
     welcomeGroup: "Chào thành viên mới",

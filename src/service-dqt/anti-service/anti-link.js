@@ -14,9 +14,12 @@ import { createWorker } from "tesseract.js";
 
 const DEFAULT_ALLOWED_DOMAINS = ["drive.google.com", "mediafire.com"];
 const DEFAULT_ANTILINK_OPTIONS = {
-  blockInvalidQrLink: true,      // Xoa anh chua QR link khong hop le
-  blockAllQrImage: true,         // Xoa moi anh co chua ma QR
+  blockInvalidQrLink: true,        // Xoa anh chua QR link khong hop le
+  blockAllQrImage: true,           // Xoa moi anh co chua ma QR
   blockImageWithInvalidLink: true, // Xoa anh co in link khong hop le (OCR + caption)
+  blockObfuscatedLink: true,       // Xoa link xoa cach (VD: https:// 2607227 .click)
+  memoryMinutes: 30,               // Thoi gian nho vi pham (phut)
+  maxViolations: 3,                // So lan vi pham trong khoang thoi gian nho -> ban
 };
 
 let ocrWorkerPromise = null;
@@ -30,7 +33,7 @@ async function getOcrWorker() {
   return ocrWorkerPromise;
 }
 
-async function extractTextFromImage(imageUrl) {
+export async function extractTextFromImage(imageUrl) {
   try {
     const buffer = await imageBufferCache.getBuffer(imageUrl);
     const worker = await getOcrWorker();
@@ -58,6 +61,9 @@ export async function setAntiLinkOptions(opts) {
     blockInvalidQrLink: opts?.blockInvalidQrLink !== undefined ? Boolean(opts.blockInvalidQrLink) : current.blockInvalidQrLink,
     blockAllQrImage: opts?.blockAllQrImage !== undefined ? Boolean(opts.blockAllQrImage) : current.blockAllQrImage,
     blockImageWithInvalidLink: opts?.blockImageWithInvalidLink !== undefined ? Boolean(opts.blockImageWithInvalidLink) : current.blockImageWithInvalidLink,
+    blockObfuscatedLink: opts?.blockObfuscatedLink !== undefined ? Boolean(opts.blockObfuscatedLink) : current.blockObfuscatedLink,
+    memoryMinutes: Math.max(1, Math.min(Number(opts?.memoryMinutes) || current.memoryMinutes, 1440)),
+    maxViolations: Math.max(1, Math.min(Number(opts?.maxViolations) || current.maxViolations, 10)),
   };
   antiState.hasChanges = true;
   await updateAntiConfig();
@@ -122,10 +128,20 @@ function isUrlAllowed(rawUrl, allowedDomains) {
   });
 }
 
+function normalizeObfuscatedLinks(text) {
+  // Bat cac dang lach luat xoa cach: "https:// 2607227 .click", "zalo . me / g / abc", "abc (chấm) com"
+  return String(text || "")
+    .replace(/https?\s*:\s*\/\s*\/\s*/gi, "https://")
+    .replace(/\s*(?:\(\s*ch[aấ]m\s*\)|\[\s*\.\s*\]|\(\s*\.\s*\)|\s+\.\s*)\s*(com|net|org|vn|info|biz|io|xyz|me|tv|online|store|club|site|app|blog|dev|tech|cloud|game|shop|click|space|asia|fun|website|top|pro|vip|cc|gg|ly)\b/gi, ".$1")
+    .replace(/zalo\s*\.\s*me\s*\/\s*/gi, "zalo.me/");
+}
+
 function hasDisallowedLink(text, allowedDomains) {
   if (!text || typeof text !== "string" || !linkRegex) return false;
+  const opts = getAntiLinkOptions();
+  const candidateText = opts.blockObfuscatedLink ? normalizeObfuscatedLinks(text) : text;
   linkRegex.lastIndex = 0;
-  const matches = text.match(linkRegex);
+  const matches = candidateText.match(linkRegex);
   if (!matches || matches.length === 0) return false;
   // Chi cho phep neu TAT CA link trong tin nhan deu thuoc danh sach domain cho phep
   return matches.some((url) => !isUrlAllowed(url, allowedDomains));
@@ -361,28 +377,30 @@ async function updateLinkCount(
   botId,
   isAdminBox
 ) {
-  if (!linkSendCount[senderId]) {
-    linkSendCount[senderId] = 0;
-    linkSendTime[senderId] = Date.now();
+  const opts = getAntiLinkOptions();
+  const memoryMs = (opts.memoryMinutes || 30) * 60 * 1000;
+  const maxViolations = opts.maxViolations || 3;
+  const userKey = `${threadId}:${senderId}`;
+
+  if (!linkSendCount[userKey] || Date.now() - (linkSendTime[userKey] || 0) > memoryMs) {
+    linkSendCount[userKey] = 0;
+    linkSendTime[userKey] = Date.now();
   }
 
-  linkSendCount[senderId]++;
+  linkSendCount[userKey]++;
 
   if (isAdminBox && senderId !== botId) {
     return;
   }
 
-  if (Date.now() - linkSendTime[senderId] < 60 * 1000) {
-    if (linkSendCount[senderId] > 2) {
-      await blockUser(api, message, threadId, senderId, senderName);
-      return;
-    }
-  } else {
-    linkSendCount[senderId] = 1;
-    linkSendTime[senderId] = Date.now();
+  if (linkSendCount[userKey] >= maxViolations) {
+    delete linkSendCount[userKey];
+    delete linkSendTime[userKey];
+    await blockUser(api, message, threadId, senderId, senderName);
+    return;
   }
 
-  await sendWarningMessage(api, message, senderId, senderName, linkSendCount[senderId]);
+  await sendWarningMessage(api, message, senderId, senderName, linkSendCount[userKey], maxViolations, opts.memoryMinutes || 30);
 }
 
 async function blockUser(api, message, threadId, senderId, senderName) {
@@ -427,13 +445,11 @@ async function blockUser(api, message, threadId, senderId, senderName) {
   }
 }
 
-async function sendWarningMessage(api, message, senderId, senderName, count) {
+async function sendWarningMessage(api, message, senderId, senderName, count, maxViolations = 3, memoryMinutes = 30) {
   try {
-    let caption = `⚠️ Cảnh cáo ${senderName}!\nỞ đây Đại Ca tao cấm gửi link`;
-    switch (count) {
-      case 2:
-        caption = `⚠️ Cảnh cáo ${senderName}!\nNgừng send link, trước khi, mọi chuyện dần tồi tệ hơn!`;
-        break;
+    let caption = `⚠️ Cảnh cáo ${senderName} (lần ${count}/${maxViolations})!\nNhóm cấm gửi link không hợp lệ. Vi phạm ${maxViolations} lần trong ${memoryMinutes} phút sẽ bị chặn!`;
+    if (count >= maxViolations - 1) {
+      caption = `⚠️ Cảnh cáo cuối ${senderName} (lần ${count}/${maxViolations})!\nThêm 1 lần gửi link nữa trong vòng ${memoryMinutes} phút sẽ bị chặn khỏi nhóm!`;
     }
     await api.sendMessage(
       {

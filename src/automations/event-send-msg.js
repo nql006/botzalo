@@ -6,6 +6,7 @@ import { getConnectedClientsCount, getIO, recordInboxMessage, getAutoReplyPrivat
 import { getBotId, isAdmin, admins, checkDisableProphylacticConfig } from "../index.js";
 
 import { antiLink } from "../service-dqt/anti-service/anti-link.js";
+import { antiAds } from "../service-dqt/anti-service/anti-ads.js";
 import { antiSpam } from "../service-dqt/anti-service/anti-spam.js";
 import { antiBadWord } from "../service-dqt/anti-service/anti-badword.js";
 import { antiNotText } from "../service-dqt/anti-service/anti-not-text.js";
@@ -237,12 +238,12 @@ export async function messagesUser(api, message) {
           );
         }
         if (!isSelf) {
-          // Neu "Tuong tac voi thanh vien" (activeBot) dang bat va nguoi dung @tag Bot -> Bot tra loi
+          // Tach rieng cong tac "Bot AI Tra Loi" (aiReply) khoi "Bat Bot" (activeBot)
           const mentions = message.data.mentions || [];
           const isBotMentioned =
             Array.isArray(mentions) && mentions.some((m) => String(m.uid) === String(idBot));
           if (
-            groupSettings[threadId].activeBot === true &&
+            groupSettings[threadId].aiReply === true &&
             numberHandleCommand === -1 &&
             isBotMentioned
           ) {
@@ -291,6 +292,7 @@ export async function messagesUser(api, message) {
       await Promise.all([
         antiNotText(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf),
         antiLink(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf),
+        antiAds(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf),
         antiNude(api, message, isAdminBox, groupSettings, botIsAdminBox, isSelf)
       ]);
       break;

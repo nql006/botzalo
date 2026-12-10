@@ -39,7 +39,7 @@ export async function gruopEvents(api, event) {
     type === GroupEventType.REMOVE_MEMBER ||
     type === GroupEventType.BLOCK_MEMBER;
 
-  if ((isJoinEvent && !threadSettings.welcomeGroup) || (isLeaveLikeEvent && !threadSettings.byeGroup)) {
+  if ((isJoinEvent && threadSettings.welcomeGroup !== true) || (isLeaveLikeEvent && threadSettings.byeGroup !== true)) {
     return;
   }
 
@@ -62,8 +62,8 @@ export async function gruopEvents(api, event) {
           break;
 
         case GroupEventType.JOIN:
-          if (threadSettings.welcomeGroup) {
-            if (threadSettings.welcomeImage) {
+          if (threadSettings.welcomeGroup === true) {
+            if (threadSettings.welcomeImage === true) {
               imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName, isAdminBot);
             } else {
               messageText = `👋 Chào mừng ${userInfo.name} đã tham gia nhóm ${groupName}!`;
@@ -72,8 +72,8 @@ export async function gruopEvents(api, event) {
           break;
 
         case GroupEventType.LEAVE:
-          if (idBot !== idAction && threadSettings.byeGroup) {
-            if (threadSettings.byeImage) {
+          if (idBot !== idAction && threadSettings.byeGroup === true) {
+            if (threadSettings.byeImage === true) {
               imagePath = await cv.createGoodbyeImage(userInfo, groupName, groupType, isAdminBot);
             } else {
               messageText = `👋 Tạm biệt ${userInfo.name} đã rời khỏi nhóm ${groupName}.`;
@@ -82,11 +82,11 @@ export async function gruopEvents(api, event) {
           break;
 
         case GroupEventType.REMOVE_MEMBER:
-          if (idBot !== idAction && threadSettings.byeGroup) {
+          if (idBot !== idAction && threadSettings.byeGroup === true) {
             if (!blockedMembers.has(userId)) {
               await new Promise((resolve) => setTimeout(resolve, BLOCK_CHECK_TIMEOUT));
               if (!blockedMembers.has(userId)) {
-                if (threadSettings.byeImage) {
+                if (threadSettings.byeImage === true) {
                   imagePath = await cv.createKickImage(userInfo, groupName, groupType, userInfo.genderId, userActionName, isAdminBot);
                 } else {
                   messageText = `🚫 ${userInfo.name} đã bị ${userActionName} mời khỏi nhóm ${groupName}.`;
@@ -97,9 +97,9 @@ export async function gruopEvents(api, event) {
           break;
 
         case GroupEventType.BLOCK_MEMBER:
-          if (idBot !== idAction && threadSettings.byeGroup) {
+          if (idBot !== idAction && threadSettings.byeGroup === true) {
             blockedMembers.set(userId, Date.now());
-            if (threadSettings.byeImage) {
+            if (threadSettings.byeImage === true) {
               imagePath = await cv.createBlockImage(userInfo, groupName, groupType, userInfo.genderId, userActionName, isAdminBot);
             } else {
               messageText = `⛔ ${userInfo.name} đã bị ${userActionName} chặn khỏi nhóm ${groupName}.`;
@@ -118,14 +118,14 @@ export async function gruopEvents(api, event) {
         await sendGroupMessage(api, threadId, imagePath, messageText);
         if (imagePath) await cv.clearImagePath(imagePath);
       }
-    } else if (type === GroupEventType.JOIN && updateMembers.length > 1 && threadSettings.welcomeGroup) {
+    } else if (type === GroupEventType.JOIN && updateMembers.length > 1 && threadSettings.welcomeGroup === true) {
       const userActionInfo = await getUserInfoData(api, idAction);
       const userActionName = userActionInfo.name;
       for (const user of updateMembers) {
         const userId = user.id;
         const userInfo = await getUserInfoData(api, userId);
 
-        if (threadSettings.welcomeImage) {
+        if (threadSettings.welcomeImage === true) {
           const imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName);
           await sendGroupMessage(api, threadId, imagePath, "");
           await cv.clearImagePath(imagePath);

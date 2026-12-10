@@ -220,6 +220,7 @@
         <button class="nav-btn active" data-tab="dashboard"><i class="fas fa-tachometer-alt"></i> Tổng quan</button>
         <button class="nav-btn" data-tab="inbox"><i class="fas fa-inbox"></i> Hộp thư Bot <span id="inboxUnreadBadge" class="unread-pill" style="margin-left:auto;display:none">0</span></button>
         <button class="nav-btn" data-tab="groups"><i class="fas fa-users"></i> Quản lý Nhóm</button>
+        <button class="nav-btn" data-tab="protection"><i class="fas fa-shield-alt"></i> Cấu hình Bảo Vệ</button>
         <button class="nav-btn" data-tab="tools"><i class="fas fa-user-plus"></i> Quét TV / Kết Bạn / Vào Nhóm</button>
         <button class="nav-btn" data-tab="messaging"><i class="fas fa-paper-plane"></i> Gửi Tin Nhắn</button>
         <button class="nav-btn" data-tab="commands"><i class="fas fa-terminal"></i> Quản lý Lệnh</button>
@@ -332,39 +333,141 @@
 
         <!-- TAB 2: GROUPS -->
         <section id="tab-groups" class="tab">
-          <div class="card" style="margin-bottom:14px">
-            <div class="card-header" style="margin-bottom:8px">
-              <h3><i class="fas fa-link" style="color:#f59e0b"></i> Bộ lọc Anti-Link (Tên miền được phép gửi)</h3>
-            </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <input id="allowedDomainsInput" class="input" style="flex:1;min-width:260px" placeholder="drive.google.com, mediafire.com, docs.google.com..." />
-              <button id="saveAllowedDomainsBtn" class="btn btn-sm"><i class="fas fa-save"></i> Lưu cấu hình Anti-Link</button>
-            </div>
-            <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:13px">
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                <input type="checkbox" id="optBlockInvalidQrLink" checked /> Xóa QR link không hợp lệ
-              </label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                <input type="checkbox" id="optBlockAllQrImage" checked /> Xóa mọi ảnh có chứa mã QR
-              </label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                <input type="checkbox" id="optBlockImageInvalidLink" checked /> Xóa ảnh có in link không hợp lệ (OCR)
-              </label>
-            </div>
-            <div style="font-size:12px;color:var(--muted);margin-top:6px">
-              Ngăn cách bằng dấu phẩy. Khi bật <strong>Chống Link</strong>, chỉ các tên miền trong ô này được phép gửi; mọi link khác (nhóm Zalo <code>zalo.me/g/...</code>, link lạ...) sẽ tự động bị xóa!
-            </div>
-          </div>
-
           <div class="card">
             <div class="card-header">
-              <h3><i class="fas fa-users" style="color:#10b981"></i> Danh sách Nhóm & Tính năng Anti</h3>
+              <h3><i class="fas fa-users" style="color:#10b981"></i> Bật / Tắt Tính Năng Từng Nhóm</h3>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input id="groupSearch" class="input" style="width:220px" placeholder="Tìm tên nhóm / ID..." />
+                <input id="groupSearch" class="input" style="width:240px" placeholder="Tìm tên nhóm / ID..." />
                 <button id="refreshGroupsBtn" class="btn btn-ghost btn-sm"><i class="fas fa-sync-alt"></i> Tải lại</button>
               </div>
             </div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:12px">
+              Mẹo: Để chỉnh chi tiết quy tắc (số tin chống spam, tên miền chống link, từ khóa quảng cáo, từ cấm), mở tab <strong>Cấu hình Bảo Vệ</strong> bên trái.
+            </div>
             <div id="groupList" class="group-list">Đang tải danh sách nhóm...</div>
+          </div>
+        </section>
+
+        <!-- TAB: PROTECTION SETTINGS -->
+        <section id="tab-protection" class="tab">
+          <div class="two-col" style="margin-bottom:16px">
+            <!-- 1. ANTI SPAM -->
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-bolt" style="color:#f59e0b"></i> 1. Cấu hình Chống Spam</h3>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div class="field">
+                  <label>Số tin tối đa (spam nhanh)</label>
+                  <input id="spMaxMsgs" type="number" class="input" value="3" min="2" />
+                </div>
+                <div class="field">
+                  <label>Trong khoảng (giây)</label>
+                  <input id="spTimeSec" type="number" class="input" value="5" min="1" />
+                </div>
+                <div class="field">
+                  <label>Số tin lặp giống nhau</label>
+                  <input id="spRepThresh" type="number" class="input" value="3" min="2" />
+                </div>
+                <div class="field">
+                  <label>Cửa sổ tin lặp (giây)</label>
+                  <input id="spRepSec" type="number" class="input" value="15" min="5" />
+                </div>
+                <div class="field">
+                  <label>Cảnh cáo bao nhiêu lần → Ban</label>
+                  <input id="spMaxWarn" type="number" class="input" value="3" min="1" />
+                </div>
+                <div class="field">
+                  <label>Thời gian nhớ vi phạm (phút)</label>
+                  <input id="spMemMin" type="number" class="input" value="30" min="1" />
+                </div>
+              </div>
+              <button id="saveSpamCfgBtn" class="btn btn-warn"><i class="fas fa-save"></i> Lưu Chống Spam</button>
+            </div>
+
+            <!-- 2. ANTI LINK -->
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-link" style="color:#3b82f6"></i> 2. Cấu hình Chống Link</h3>
+              </div>
+              <div class="field">
+                <label>Tên miền ĐƯỢC PHÉP gửi (cách nhau bằng dấu phẩy — mọi link khác bị xóa)</label>
+                <input id="allowedDomainsInput" class="input" placeholder="drive.google.com, mediafire.com" />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+                <div class="field">
+                  <label>Vi phạm bao nhiêu lần → Ban</label>
+                  <input id="alMaxViol" type="number" class="input" value="3" min="1" />
+                </div>
+                <div class="field">
+                  <label>Thời gian nhớ vi phạm (phút)</label>
+                  <input id="alMemMin" type="number" class="input" value="30" min="1" />
+                </div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px;font-size:13px">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="optBlockObfLink" checked /> Chặn link xóa cách (VD: <code>https:// 2607227 .click</code>)
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="optBlockInvalidQrLink" checked /> Xóa ảnh chứa QR link không hợp lệ
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="optBlockAllQrImage" checked /> Xóa mọi ảnh có chứa mã QR
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="optBlockImageInvalidLink" checked /> Xóa ảnh có in link không hợp lệ (OCR)
+                </label>
+              </div>
+              <button id="saveAllowedDomainsBtn" class="btn"><i class="fas fa-save"></i> Lưu Chống Link</button>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <!-- 3. ANTI ADS -->
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-bullhorn" style="color:#ef4444"></i> 3. Cấu hình Chống Quảng Cáo</h3>
+              </div>
+              <div class="field">
+                <label>Danh sách từ khóa quảng cáo (cách nhau bằng dấu phẩy hoặc xuống dòng)</label>
+                <textarea id="adsKeywordsInput" rows="5" placeholder="thu mua, tuyển ctv, locket gold, dịch vụ, ib ngay, xóa cách..."></textarea>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+                <div class="field">
+                  <label>Trùng tối thiểu (từ)</label>
+                  <input id="adsMinHits" type="number" class="input" value="2" min="1" />
+                </div>
+                <div class="field">
+                  <label>Vi phạm → Ban</label>
+                  <input id="adsMaxViol" type="number" class="input" value="3" min="1" />
+                </div>
+                <div class="field">
+                  <label>Nhớ (phút)</label>
+                  <input id="adsMemMin" type="number" class="input" value="30" min="1" />
+                </div>
+              </div>
+              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px;font-size:13px">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="adsBlockPhone" checked /> Chặn tin kèm SĐT Zalo/Liên hệ
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input type="checkbox" id="adsScanOcr" checked /> Quét ảnh banner quảng cáo (OCR)
+                </label>
+              </div>
+              <button id="saveAdsCfgBtn" class="btn btn-danger"><i class="fas fa-save"></i> Lưu Chống Quảng Cáo</button>
+            </div>
+
+            <!-- 4. BAD WORDS -->
+            <div class="card">
+              <div class="card-header">
+                <h3><i class="fas fa-ban" style="color:#a855f7"></i> 4. Danh sách Lọc Từ Cấm (<span id="badWordsCount">0</span>)</h3>
+              </div>
+              <div class="field">
+                <label>Mỗi từ/cụm từ cấm cách nhau bằng dấu phẩy hoặc xuống dòng</label>
+                <textarea id="badWordsInput" rows="9" placeholder="Nhập các từ cấm tại đây..."></textarea>
+              </div>
+              <button id="saveBadWordsBtn" class="btn btn-success"><i class="fas fa-save"></i> Lưu Danh Sách Từ Cấm</button>
+            </div>
           </div>
         </section>
 
@@ -671,23 +774,40 @@
   <div id="toast"></div>
 
   <script>
-    const GROUP_FEATURES = [
-      { key: "activeBot", label: "Bật Bot", special: true },
-      { key: "antiSpam", label: "Chống Spam" },
-      { key: "removeLinks", label: "Chống Link" },
-      { key: "filterBadWords", label: "Lọc Từ Cấm" },
-      { key: "antiNude", label: "Chống 18+" },
-      { key: "antiUndo", label: "Chống Thu Hồi" },
-      { key: "onlyText", label: "Chỉ Văn Bản" },
-      { key: "welcomeGroup", label: "Chào Mừng" },
-      { key: "welcomeImage", label: "Ảnh Chào Mừng" },
-      { key: "byeGroup", label: "Tạm Biệt" },
-      { key: "byeImage", label: "Ảnh Tạm Biệt" },
-      { key: "memberApprove", label: "Duyệt Thành Viên" },
-      { key: "activeGame", label: "Minigame" },
-      { key: "learnEnabled", label: "Bot Học" },
-      { key: "replyEnabled", label: "Tự Trả Lời" },
-      { key: "sendTask", label: "Tự Gửi Tin" },
+    const GROUP_FEATURE_SECTIONS = [
+      {
+        title: "🤖 Bot & AI",
+        items: [
+          { key: "activeBot", label: "Bật Bot (Lệnh)", special: true },
+          { key: "aiReply", label: "Bot AI Trả Lời (@tag)" },
+          { key: "activeGame", label: "Minigame" },
+          { key: "replyEnabled", label: "Tự Trả Lời (Học máy)" },
+          { key: "learnEnabled", label: "Bot Học" },
+        ],
+      },
+      {
+        title: "🛡️ Bảo vệ nhóm",
+        items: [
+          { key: "antiSpam", label: "Chống Spam" },
+          { key: "removeLinks", label: "Chống Link" },
+          { key: "antiAds", label: "Chống Quảng Cáo" },
+          { key: "filterBadWords", label: "Lọc Từ Cấm" },
+          { key: "antiNude", label: "Chống 18+" },
+          { key: "antiUndo", label: "Chống Thu Hồi" },
+          { key: "onlyText", label: "Chỉ Văn Bản" },
+        ],
+      },
+      {
+        title: "👋 Chào mừng & Quản trị",
+        items: [
+          { key: "welcomeGroup", label: "Chào Mừng" },
+          { key: "welcomeImage", label: "Ảnh Chào Mừng" },
+          { key: "byeGroup", label: "Tạm Biệt" },
+          { key: "byeImage", label: "Ảnh Tạm Biệt" },
+          { key: "memberApprove", label: "Duyệt Thành Viên" },
+          { key: "sendTask", label: "Tự Gửi Tin" },
+        ],
+      },
     ];
 
     let token = localStorage.getItem("zalo_panel_token") || "";
@@ -912,9 +1032,12 @@
       }
       wrap.innerHTML = filtered.map((g) => {
         const s = g.settings || {};
-        const toggles = GROUP_FEATURES.map((f) => {
-          const on = Boolean(s[f.key]);
-          return `<button class="pill-toggle ${on ? "on" : ""}" onclick="toggleGroupFeature('${g.groupId}', '${escapeHtml(g.name || "").replace(/'/g, "")}', '${f.key}', ${!on}, ${Boolean(f.special)})">${f.label}: ${on ? "ON" : "OFF"}</button>`;
+        const sectionsHtml = GROUP_FEATURE_SECTIONS.map((sec) => {
+          const toggles = sec.items.map((f) => {
+            const on = s[f.key] === true;
+            return `<button class="pill-toggle ${on ? "on" : ""}" onclick="toggleGroupFeature('${g.groupId}', '${f.key}', ${!on}, ${Boolean(f.special)})">${f.label}: ${on ? "ON" : "OFF"}</button>`;
+          }).join("");
+          return `<div style="margin-top:8px"><div style="font-size:11px;color:var(--muted);margin-bottom:5px;font-weight:600">${sec.title}</div><div class="switches">${toggles}</div></div>`;
         }).join("");
         return `
           <div class="group-card">
@@ -927,12 +1050,14 @@
                 </div>
               </div>
             </div>
-            <div class="switches">${toggles}</div>
+            ${sectionsHtml}
           </div>`;
       }).join("");
     }
 
-    window.toggleGroupFeature = (groupId, groupName, command, isActive, isSpecial) => {
+    window.toggleGroupFeature = (groupId, command, isActive, isSpecial) => {
+      const g = allGroups.find((x) => x.groupId === groupId);
+      const groupName = g ? g.name || groupId : groupId;
       if (isSpecial) {
         socket.emit("updateActiveBotStatus", { groupId, groupName, isActive });
       } else {
@@ -1350,25 +1475,67 @@
       if (e.key === "Enter") sendInboxReply();
     });
 
-    // Anti-Link Allowed Domains & QR/Image Options
+    // Protection Settings (Anti-Spam, Anti-Link, Anti-Ads, BadWords)
     async function loadAllowedDomains() {
       try {
-        const d = await apiFetch("/api/antilink/domains");
-        if (d.ok && Array.isArray(d.domains)) {
-          document.getElementById("allowedDomainsInput").value = d.domains.join(", ");
+        const d = await apiFetch("/api/anti-settings");
+        if (!d.ok) return;
+        if (d.antiSpam) {
+          document.getElementById("spMaxMsgs").value = d.antiSpam.maxMessages ?? 3;
+          document.getElementById("spTimeSec").value = d.antiSpam.timeWindowSec ?? 5;
+          document.getElementById("spRepThresh").value = d.antiSpam.repeatedThreshold ?? 3;
+          document.getElementById("spRepSec").value = d.antiSpam.repeatedWindowSec ?? 15;
+          document.getElementById("spMaxWarn").value = d.antiSpam.maxWarnings ?? 3;
+          document.getElementById("spMemMin").value = d.antiSpam.memoryMinutes ?? 30;
         }
-        if (d.ok && d.options) {
-          document.getElementById("optBlockInvalidQrLink").checked = d.options.blockInvalidQrLink !== false;
-          document.getElementById("optBlockAllQrImage").checked = d.options.blockAllQrImage !== false;
-          document.getElementById("optBlockImageInvalidLink").checked = d.options.blockImageWithInvalidLink !== false;
+        if (d.antiLink) {
+          document.getElementById("allowedDomainsInput").value = (d.antiLink.domains || []).join(", ");
+          const o = d.antiLink.options || {};
+          document.getElementById("alMaxViol").value = o.maxViolations ?? 3;
+          document.getElementById("alMemMin").value = o.memoryMinutes ?? 30;
+          document.getElementById("optBlockObfLink").checked = o.blockObfuscatedLink !== false;
+          document.getElementById("optBlockInvalidQrLink").checked = o.blockInvalidQrLink !== false;
+          document.getElementById("optBlockAllQrImage").checked = o.blockAllQrImage !== false;
+          document.getElementById("optBlockImageInvalidLink").checked = o.blockImageWithInvalidLink !== false;
+        }
+        if (d.antiAds) {
+          document.getElementById("adsKeywordsInput").value = (d.antiAds.keywords || []).join(", ");
+          document.getElementById("adsMinHits").value = d.antiAds.minKeywordHits ?? 2;
+          document.getElementById("adsMaxViol").value = d.antiAds.maxViolations ?? 3;
+          document.getElementById("adsMemMin").value = d.antiAds.memoryMinutes ?? 30;
+          document.getElementById("adsBlockPhone").checked = d.antiAds.blockPhoneWithPromo !== false;
+          document.getElementById("adsScanOcr").checked = d.antiAds.scanImageOcr !== false;
+        }
+        if (Array.isArray(d.badWords)) {
+          document.getElementById("badWordsInput").value = d.badWords.join(", ");
+          document.getElementById("badWordsCount").textContent = d.badWords.length;
         }
       } catch {}
     }
+
+    document.getElementById("saveSpamCfgBtn").onclick = async () => {
+      const d = await apiFetch("/api/anti-settings/spam", {
+        method: "POST",
+        body: JSON.stringify({
+          maxMessages: Number(document.getElementById("spMaxMsgs").value),
+          timeWindowSec: Number(document.getElementById("spTimeSec").value),
+          repeatedThreshold: Number(document.getElementById("spRepThresh").value),
+          repeatedWindowSec: Number(document.getElementById("spRepSec").value),
+          maxWarnings: Number(document.getElementById("spMaxWarn").value),
+          memoryMinutes: Number(document.getElementById("spMemMin").value),
+        }),
+      });
+      if (d.ok) toast(d.message);
+      else toast("Lỗi: " + (d.error || "Không lưu được"));
+    };
 
     document.getElementById("saveAllowedDomainsBtn").onclick = async () => {
       const raw = document.getElementById("allowedDomainsInput").value || "";
       const domains = raw.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean);
       const options = {
+        maxViolations: Number(document.getElementById("alMaxViol").value),
+        memoryMinutes: Number(document.getElementById("alMemMin").value),
+        blockObfuscatedLink: document.getElementById("optBlockObfLink").checked,
         blockInvalidQrLink: document.getElementById("optBlockInvalidQrLink").checked,
         blockAllQrImage: document.getElementById("optBlockAllQrImage").checked,
         blockImageWithInvalidLink: document.getElementById("optBlockImageInvalidLink").checked,
@@ -1383,6 +1550,37 @@
       } else {
         toast("Lỗi: " + (d.error || "Không lưu được"));
       }
+    };
+
+    document.getElementById("saveAdsCfgBtn").onclick = async () => {
+      const raw = document.getElementById("adsKeywordsInput").value || "";
+      const keywords = raw.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+      const d = await apiFetch("/api/anti-settings/ads", {
+        method: "POST",
+        body: JSON.stringify({
+          keywords,
+          minKeywordHits: Number(document.getElementById("adsMinHits").value),
+          maxViolations: Number(document.getElementById("adsMaxViol").value),
+          memoryMinutes: Number(document.getElementById("adsMemMin").value),
+          blockPhoneWithPromo: document.getElementById("adsBlockPhone").checked,
+          scanImageOcr: document.getElementById("adsScanOcr").checked,
+        }),
+      });
+      if (d.ok) toast(d.message);
+      else toast("Lỗi: " + (d.error || "Không lưu được"));
+    };
+
+    document.getElementById("saveBadWordsBtn").onclick = async () => {
+      const raw = document.getElementById("badWordsInput").value || "";
+      const words = raw.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
+      const d = await apiFetch("/api/anti-settings/badwords", {
+        method: "POST",
+        body: JSON.stringify({ words }),
+      });
+      if (d.ok) {
+        document.getElementById("badWordsCount").textContent = d.badWords.length;
+        toast(d.message);
+      } else toast("Lỗi: " + (d.error || "Không lưu được"));
     };
 
     // Panel Settings
@@ -1646,7 +1844,8 @@
     const titles = {
       dashboard: "Tổng quan hệ thống",
       inbox: "Hộp thư Bot — Xem & Trả lời Tin nhắn Riêng",
-      groups: "Quản lý Nhóm & Tính năng Anti",
+      groups: "Quản lý Nhóm — Bật / Tắt Tính Năng",
+      protection: "Cấu hình Bảo Vệ (Spam / Link / Quảng Cáo / Từ Cấm)",
       tools: "Quét Thành Viên / Gửi Kết Bạn / Vào Nhóm",
       messaging: "Gửi Tin Nhắn & Gửi Hàng Loạt",
       commands: "Quản lý Lệnh & Prefix",

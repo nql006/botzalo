@@ -11,8 +11,14 @@ export const changeStatusConfig = async ({ api, groupId, groupName, command, isA
     case "activeBot":
       groupSettings[groupId].activeBot = isActive;
       break;
+    case "aiReply":
+      groupSettings[groupId].aiReply = isActive;
+      break;
     case "antiSpam":
       groupSettings[groupId].antiSpam = isActive;
+      break;
+    case "antiAds":
+      groupSettings[groupId].antiAds = isActive;
       break;
     case "filterBadWords":
       groupSettings[groupId].filterBadWords = isActive;

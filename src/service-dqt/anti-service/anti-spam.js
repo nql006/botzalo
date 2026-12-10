@@ -6,18 +6,48 @@ import * as cv from "../../utils/canvas/index.js";
 import { sendMessageStateQuote } from "../chat-zalo/chat-style/chat-style.js";
 import { isInWhiteList } from "./white-list.js";
 import { removeMention } from "../../utils/format-util.js";
+import { getAntiState, updateAntiConfig } from "./index.js";
 
 const kickedUsers = new Set();
 const userMessage = new Map();
 const userMessageTimestamps = new Map();
 const userWarnings = new Map();
 
-const MESSAGE_THRESHOLD = 3;          // 3 tin nhắn trong 5 giây -> spam nhanh
-const MESSAGE_THRESHOLD_REPEATED = 3; // 3 tin nhắn giống nhau trong 15 giây -> spam lặp
-const MESSAGE_THRESHOLD_LONG = 3;     // 3 tin nhắn dài (>100 ký tự) trong 15 giây -> spam dài
-const TIME_WINDOW_RAPID = 5000;       // 5 giây
-const TIME_WINDOW_HISTORY = 15000;    // 15 giây
-const WARNING_RESET_TIME = 1800000;   // 30 phút giảm 1 cảnh cáo
+const DEFAULT_ANTISPAM_CONFIG = {
+  maxMessages: 3,          // 3 tin nhắn trong 5 giây -> spam nhanh
+  timeWindowSec: 5,        // Cửa sổ tính spam nhanh (giây)
+  repeatedThreshold: 3,    // 3 tin nhắn giống nhau trong 15 giây -> spam lặp
+  repeatedWindowSec: 15,   // Cửa sổ tính spam lặp (giây)
+  maxWarnings: 3,          // Số lần cảnh cáo trước khi chặn
+  memoryMinutes: 30,       // Thời gian nhớ cảnh cáo (phút)
+};
+
+export function getAntiSpamConfig() {
+  const antiState = getAntiState();
+  if (!antiState.data.antiSpamConfig || typeof antiState.data.antiSpamConfig !== "object") {
+    antiState.data.antiSpamConfig = { ...DEFAULT_ANTISPAM_CONFIG };
+    antiState.hasChanges = true;
+  }
+  return { ...DEFAULT_ANTISPAM_CONFIG, ...antiState.data.antiSpamConfig };
+}
+
+export async function setAntiSpamConfig(patch) {
+  const antiState = getAntiState();
+  const cur = getAntiSpamConfig();
+  antiState.data.antiSpamConfig = {
+    maxMessages: Math.max(2, Math.min(Number(patch?.maxMessages) || cur.maxMessages, 30)),
+    timeWindowSec: Math.max(1, Math.min(Number(patch?.timeWindowSec) || cur.timeWindowSec, 120)),
+    repeatedThreshold: Math.max(2, Math.min(Number(patch?.repeatedThreshold) || cur.repeatedThreshold, 20)),
+    repeatedWindowSec: Math.max(5, Math.min(Number(patch?.repeatedWindowSec) || cur.repeatedWindowSec, 300)),
+    maxWarnings: Math.max(1, Math.min(Number(patch?.maxWarnings) || cur.maxWarnings, 10)),
+    memoryMinutes: Math.max(1, Math.min(Number(patch?.memoryMinutes) || cur.memoryMinutes, 1440)),
+  };
+  antiState.hasChanges = true;
+  await updateAntiConfig();
+  return antiState.data.antiSpamConfig;
+}
+
+const MESSAGE_THRESHOLD_LONG = 3;     // 3 tin nhắn dài (>100 ký tự) -> spam dài
 
 const SPAM_PATTERNS = {
   RAPID_MESSAGES: "RAPID_MESSAGES",
@@ -48,6 +78,8 @@ export async function antiSpam(
   }
 
   if (groupSettings[threadId]?.antiSpam ?? false) {
+    const cfg = getAntiSpamConfig();
+    const historyWindowMs = Math.max(cfg.timeWindowSec, cfg.repeatedWindowSec) * 1000;
     // Dùng Date.now() đồng nhất để không bị lỗi lệch đồng hồ giữa VPS và server Zalo
     const currentTime = Date.now();
 
@@ -69,16 +101,16 @@ export async function antiSpam(
     recentMessages.push({ time: currentTime, msg: message });
 
     const recentTimestamps = timestamps.filter(
-      (msg) => currentTime - msg.time <= TIME_WINDOW_HISTORY
+      (msg) => currentTime - msg.time <= historyWindowMs
     );
     const keptMessages = recentMessages.filter(
-      (item) => currentTime - item.time <= TIME_WINDOW_HISTORY
+      (item) => currentTime - item.time <= historyWindowMs
     );
 
     userMessageTimestamps.set(userKey, recentTimestamps);
     userMessage.set(userKey, keptMessages);
 
-    const spamAnalysis = analyzeSpamBehavior(recentTimestamps, currentTime);
+    const spamAnalysis = analyzeSpamBehavior(recentTimestamps, currentTime, cfg);
 
     if (spamAnalysis.isSpam) {
       // Xóa bộ đệm tin nhắn vừa spam để tránh kích hoạt trùng lặp liên tiếp
@@ -127,14 +159,15 @@ export async function antiSpam(
   return false;
 }
 
-function analyzeSpamBehavior(messages, currentTime) {
-  // 1. Kiểm tra gửi tin nhắn quá nhanh (4 tin trong 5 giây)
-  const rapidMessages = messages.filter((m) => currentTime - m.time <= TIME_WINDOW_RAPID);
-  if (rapidMessages.length >= MESSAGE_THRESHOLD) {
+function analyzeSpamBehavior(messages, currentTime, cfg) {
+  const rapidWindowMs = (cfg.timeWindowSec || 5) * 1000;
+  // 1. Kiểm tra gửi tin nhắn quá nhanh
+  const rapidMessages = messages.filter((m) => currentTime - m.time <= rapidWindowMs);
+  if (rapidMessages.length >= (cfg.maxMessages || 3)) {
     return { isSpam: true, type: SPAM_PATTERNS.RAPID_MESSAGES };
   }
 
-  // 2. Kiểm tra gửi nội dung lặp lại (3 tin giống >80% trong 10 giây)
+  // 2. Kiểm tra gửi nội dung lặp lại
   const contentMap = new Map();
   for (const msg of messages) {
     let normalizedContent = "";
@@ -155,7 +188,7 @@ function analyzeSpamBehavior(messages, currentTime) {
         if (similarity > 0.8) {
           const count = contentMap.get(existingContent) + 1;
           contentMap.set(existingContent, count);
-          if (count >= MESSAGE_THRESHOLD_REPEATED) {
+          if (count >= (cfg.repeatedThreshold || 3)) {
             return { isSpam: true, type: SPAM_PATTERNS.REPEATED_CONTENT };
           }
           isContentSimilar = true;
@@ -347,25 +380,26 @@ async function handleWarning(
     });
   }
 
+  const cfg = getAntiSpamConfig();
+  const memoryMs = (cfg.memoryMinutes || 30) * 60 * 1000;
+  const maxWarnings = cfg.maxWarnings || 3;
+
   const warning = userWarnings.get(userKey);
   const currentTime = Date.now();
 
-  const warningReductions = Math.floor(
-    (currentTime - warning.lastWarningTime) / WARNING_RESET_TIME
-  );
-  if (warningReductions > 0) {
-    warning.count = Math.max(0, warning.count - warningReductions);
+  if (currentTime - warning.lastWarningTime > memoryMs) {
+    warning.count = 0;
   }
 
   warning.count++;
   warning.lastWarningTime = currentTime;
 
   const safeName = senderName || "Thành viên";
-  if (warning.count < 3) {
+  if (warning.count < maxWarnings) {
     const prefixText = "⚠️ Cảnh cáo ";
-    let caption = `${prefixText}${safeName} (lần ${warning.count}/3)!\nChậm cái tay lại bạn êy, đừng spam tin nhắn!`;
-    if (warning.count === 2) {
-      caption = `${prefixText}${safeName} (lần 2/3)!\nNhắn chậm lại, thêm 1 lần nữa là bị chặn khỏi nhóm!`;
+    let caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nChậm cái tay lại bạn êy, đừng spam tin nhắn!`;
+    if (warning.count === maxWarnings - 1) {
+      caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nNhắn chậm lại, thêm 1 lần nữa trong ${cfg.memoryMinutes} phút sẽ bị chặn khỏi nhóm!`;
     }
     if (!botIsAdminBox) {
       caption += "\n(Lưu ý: Hãy cấp quyền Phó nhóm cho Bot để Bot có thể xóa tin & chặn spam)";
@@ -385,7 +419,7 @@ async function handleWarning(
     if (!botIsAdminBox) {
       await api.sendMessage(
         {
-          msg: `🚫 ${safeName} đã vi phạm spam 3/3 lần! (Bot cần quyền Phó nhóm để tự động chặn thành viên này)`,
+          msg: `🚫 ${safeName} đã vi phạm spam ${maxWarnings}/${maxWarnings} lần! (Bot cần quyền Phó nhóm để tự động chặn thành viên này)`,
           ttl: 15000,
         },
         threadId,
@@ -398,18 +432,12 @@ async function handleWarning(
 }
 
 schedule.scheduleJob("*/1 * * * *", () => {
+  const cfg = getAntiSpamConfig();
+  const memoryMs = (cfg.memoryMinutes || 30) * 60 * 1000;
   const currentTime = Date.now();
   for (const [userKey, warning] of userWarnings.entries()) {
-    const warningReductions = Math.floor(
-      (currentTime - warning.lastWarningTime) / WARNING_RESET_TIME
-    );
-    if (warningReductions > 0) {
-      warning.count = Math.max(0, warning.count - warningReductions);
-      warning.lastWarningTime = currentTime;
-
-      if (warning.count === 0) {
-        userWarnings.delete(userKey);
-      }
+    if (currentTime - warning.lastWarningTime > memoryMs) {
+      userWarnings.delete(userKey);
     }
   }
 });
