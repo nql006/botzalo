@@ -4,150 +4,339 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bot Zalo NQL — Control Panel Pro</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="/socket.io/socket.io.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" />
   <style>
     :root {
-      --bg: #0b1120;
+      --bg: #0b0f19;
+      --sidebar: #0f1422;
       --panel: #111827;
-      --panel-2: #1e293b;
-      --border: #263248;
-      --text: #e2e8f0;
+      --panel-2: #182234;
+      --well: #090d16;
+      --border: rgba(148, 163, 184, 0.12);
+      --text: #f1f5f9;
       --muted: #94a3b8;
       --primary: #3b82f6;
       --primary-hover: #2563eb;
       --success: #10b981;
-      --danger: #ef4444;
+      --danger: #f43f5e;
       --warn: #f59e0b;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Inter", system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
 
     /* Login Overlay */
     #loginScreen {
-      position: fixed; inset: 0; background: radial-gradient(circle at top, #1e293b, #0b1120 70%);
+      position: fixed; inset: 0; background: radial-gradient(circle at top, #172033, #0b0f19 70%);
       display: flex; align-items: center; justify-content: center; z-index: 9999; padding: 16px;
     }
     .login-card {
-      width: 100%; max-width: 390px; background: var(--panel); border: 1px solid var(--border);
+      width: 100%; max-width: 390px; background: var(--panel);
       border-radius: 16px; padding: 28px; box-shadow: 0 25px 60px rgba(0,0,0,.55);
     }
-    .login-card h2 { font-size: 22px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; }
+    .login-card h2 { font-size: 22px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px; letter-spacing: -0.02em; }
     .login-card p { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
     .field { margin-bottom: 14px; }
-    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
     .input, select, textarea {
-      width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
-      border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; transition: .15s;
+      width: 100%; background: var(--well); border: 1px solid transparent; color: var(--text);
+      border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none;
+      transition: background-color .2s ease-out, border-color .2s ease-out;
     }
-    .input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    .input:focus, select:focus, textarea:focus { border-color: rgba(59,130,246,.55); background: #070a12; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      border: none; border-radius: 10px; padding: 10px 16px; font-size: 14px; font-weight: 600;
-      cursor: pointer; transition: .15s; color: #fff; background: var(--primary);
+      border: none; border-radius: 10px; padding: 9px 15px; font-size: 14px; font-weight: 600;
+      cursor: pointer; color: #fff; background: var(--primary);
+      transition: background-color .2s ease-out, color .2s ease-out, transform .15s ease-out;
     }
     .btn:hover { background: var(--primary-hover); }
+    .btn:active { transform: scale(0.98); }
     .btn-success { background: var(--success); }
     .btn-success:hover { background: #059669; }
     .btn-danger { background: var(--danger); }
-    .btn-danger:hover { background: #dc2626; }
-    .btn-warn { background: var(--warn); color: #0b1120; }
-    .btn-ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-ghost:hover { border-color: var(--primary); }
-    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .btn-danger:hover { background: #e11d48; }
+    .btn-warn { background: rgba(245,158,11,.15); color: #fbbf24; }
+    .btn-warn:hover { background: rgba(245,158,11,.24); }
+    .btn-ghost { background: var(--panel-2); color: var(--text); }
+    .btn-ghost:hover { background: #233149; }
+    .btn-sm { padding: 7px 11px; font-size: 13px; border-radius: 9px; }
 
     /* App Layout */
     #app { display: none; min-height: 100vh; }
-    .layout { display: grid; grid-template-columns: 245px 1fr; min-height: 100vh; }
+    .layout { display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; transition: grid-template-columns .2s ease-out; }
+    .layout.collapsed { grid-template-columns: 74px 1fr; }
     .sidebar {
-      background: var(--panel); border-right: 1px solid var(--border);
-      padding: 20px 14px; display: flex; flex-direction: column; gap: 6px;
+      background: var(--sidebar); padding: 16px 12px;
+      display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
     }
     .brand {
-      display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px;
-      border-bottom: 1px solid var(--border); margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 4px 6px 16px; margin-bottom: 6px;
     }
+    .brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
     .brand-icon {
-      width: 38px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, #3b82f6, #06b6d4);
-      display: grid; place-items: center; font-size: 18px; color: #fff;
+      width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #3b82f6, #10b981);
+      display: grid; place-items: center; font-size: 17px; color: #fff; flex-shrink: 0;
     }
-    .brand h1 { font-size: 15px; font-weight: 700; }
-    .brand span { font-size: 11px; color: var(--muted); display: block; }
-    .nav-btn {
-      display: flex; align-items: center; gap: 10px; width: 100%; background: transparent;
-      color: var(--muted); border: none; border-radius: 10px; padding: 11px 12px;
-      font-size: 14px; font-weight: 500; cursor: pointer; text-align: left; transition: .15s;
+    .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+    .brand span { font-size: 12px; color: var(--muted); display: block; white-space: nowrap; }
+    .collapse-btn {
+      width: 30px; height: 30px; border-radius: 8px; border: none; background: transparent;
+      color: var(--muted); cursor: pointer; display: grid; place-items: center; flex-shrink: 0;
+      transition: background-color .2s ease-out, color .2s ease-out;
     }
-    .nav-btn:hover { background: var(--panel-2); color: var(--text); }
-    .nav-btn.active { background: rgba(59,130,246,.16); color: #60a5fa; font-weight: 600; }
-    .sidebar-footer { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .collapse-btn:hover { background: var(--panel-2); color: #fff; }
+    .layout.collapsed .brand-text,
+    .layout.collapsed .nav-label,
+    .layout.collapsed .footer-label,
+    .layout.collapsed .unread-pill { display: none !important; }
+    .layout.collapsed .nav-btn { justify-content: center; padding: 11px 0; }
+    .layout.collapsed .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+    .layout.collapsed .brand-left { display: none; }
 
-    .main { padding: 22px 26px; overflow-y: auto; max-height: 100vh; }
-    .topbar {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 12px; margin-bottom: 20px;
+    .nav-btn {
+      position: relative; display: flex; align-items: center; gap: 11px; width: 100%; background: transparent;
+      color: var(--muted); border: none; border-radius: 10px; padding: 10px 12px;
+      font-size: 14px; font-weight: 500; cursor: pointer; text-align: left;
+      transition: background-color .2s ease-out, color .2s ease-out;
     }
-    .topbar h2 { font-size: 20px; font-weight: 700; }
+    .nav-btn i { width: 16px; text-align: center; flex-shrink: 0; }
+    .nav-btn:hover { background: rgba(148,163,184,.08); color: var(--text); }
+    .nav-btn.active { background: rgba(59,130,246,.14); color: #60a5fa; font-weight: 600; }
+    .nav-btn.active::before {
+      content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+      width: 3px; height: 20px; border-radius: 0 4px 4px 0; background: var(--primary);
+    }
+    .sidebar-footer { margin-top: auto; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+
+    .main { padding: 0 28px 96px; overflow-y: auto; max-height: 100vh; }
+    .topbar {
+      position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 12px; padding: 16px 0; margin-bottom: 14px;
+      background: rgba(11, 15, 25, 0.88); backdrop-filter: blur(12px);
+    }
+    .topbar h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+    .cmd-trigger {
+      display: inline-flex; align-items: center; justify-content: space-between; gap: 18px;
+      min-width: 260px; background: var(--panel); color: var(--muted); border: none;
+      border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+      transition: background-color .2s ease-out, color .2s ease-out;
+    }
+    .cmd-trigger:hover { background: var(--panel-2); color: var(--text); }
+    .cmd-kbd {
+      background: var(--well); color: var(--muted); padding: 2px 6px; border-radius: 6px;
+      font-size: 11px; font-weight: 600;
+    }
     .badge {
-      display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
-      padding: 5px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500;
+      padding: 6px 12px; border-radius: 10px; background: var(--panel); color: #cbd5e1;
+      font-variant-numeric: tabular-nums;
     }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
 
     .tab { display: none; }
     .tab.active { display: block; }
 
-    /* Cards & Grids */
+    /* Cards & Grids (No thick borders — pure surface layering) */
     .stats-grid {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px;
     }
     .card {
-      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+      background: var(--panel); border: none; border-radius: 14px; padding: 18px;
     }
-    .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-    .stat-value { font-size: 22px; font-weight: 700; }
-    .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+    .stat-label { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .stat-value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .stat-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
-    .two-col { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
     .card-header {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
       gap: 10px; margin-bottom: 14px;
     }
-    .card-header h3 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .card-header h3 { font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 9px; letter-spacing: -0.01em; }
+    .card-desc { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .card-icon-wrap {
+      width: 34px; height: 34px; border-radius: 10px; background: var(--panel-2);
+      display: inline-grid; place-items: center; flex-shrink: 0;
+    }
+
+    /* Segmented Tabs for Protection */
+    .seg-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 4px; background: var(--panel);
+      padding: 4px; border-radius: 12px; margin-bottom: 16px;
+    }
+    .seg-tab {
+      border: none; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500;
+      padding: 7px 14px; border-radius: 9px; cursor: pointer;
+      transition: background-color .2s ease-out, color .2s ease-out;
+    }
+    .seg-tab:hover { color: var(--text); }
+    .seg-tab.active { background: var(--primary); color: #fff; font-weight: 600; }
+
+    /* Quick-Save Icon Button on Card Header */
+    .icon-save-btn {
+      width: 34px; height: 34px; border-radius: 9px; border: none; cursor: pointer;
+      display: inline-grid; place-items: center; background: var(--panel-2); color: #10b981;
+      transition: background-color .2s ease-out, color .2s ease-out, transform .15s ease-out;
+    }
+    .icon-save-btn.dirty { background: var(--primary); color: #fff; }
+    .icon-save-btn.dirty:hover { background: var(--primary-hover); }
+    .icon-save-btn:active { transform: scale(0.95); }
+
+    /* Number Stepper (- / +) */
+    .stepper-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .stepper-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .stepper {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: var(--well); border-radius: 11px; padding: 10px 12px;
+      transition: background-color .2s ease-out;
+    }
+    .stepper:hover { background: #0d1322; }
+    .stepper-meta { min-width: 0; }
+    .stepper-label { font-size: 13px; font-weight: 500; color: #e2e8f0; line-height: 1.3; }
+    .stepper-unit { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .stepper-ctrl {
+      display: inline-flex; align-items: center; gap: 2px; background: var(--panel);
+      border-radius: 8px; padding: 3px; flex-shrink: 0;
+    }
+    .stepper-btn {
+      width: 26px; height: 26px; border: none; border-radius: 6px; background: transparent;
+      color: #cbd5e1; cursor: pointer; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+      transition: background-color .15s ease-out, color .15s ease-out;
+    }
+    .stepper-btn:hover { background: var(--panel-2); color: #fff; }
+    .stepper-val {
+      width: 38px; border: none; background: transparent; color: #fff; text-align: center;
+      font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; outline: none;
+      -moz-appearance: textfield;
+    }
+    .stepper-val::-webkit-inner-spin-button,
+    .stepper-val::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+    /* Modern Toggle Switch */
+    .toggle-list { display: flex; flex-direction: column; gap: 8px; }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      background: var(--well); border-radius: 11px; padding: 10px 13px; cursor: pointer;
+      user-select: none; transition: background-color .2s ease-out;
+    }
+    .toggle-row:hover { background: #0d1322; }
+    .toggle-text strong { display: block; font-size: 13px; font-weight: 500; color: #e2e8f0; }
+    .toggle-text span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .switch-wrap { position: relative; width: 42px; height: 24px; flex-shrink: 0; }
+    .switch-wrap input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .switch-slider {
+      position: absolute; inset: 0; border-radius: 999px; background: #334155;
+      transition: background-color .2s ease-out;
+    }
+    .switch-slider::after {
+      content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px;
+      border-radius: 50%; background: #fff; transition: transform .2s ease-out;
+    }
+    .switch-wrap input:checked + .switch-slider { background: var(--primary); }
+    .switch-wrap.tone-emerald input:checked + .switch-slider { background: var(--success); }
+    .switch-wrap.tone-rose input:checked + .switch-slider { background: var(--danger); }
+    .switch-wrap input:checked + .switch-slider::after { transform: translateX(18px); }
+
+    /* Tag Input (Pill Tokens) */
+    .tag-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+    .tag-head label { font-size: 13px; font-weight: 500; color: #e2e8f0; }
+    .tag-filter {
+      width: 170px; background: var(--well); border: none; border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; color: var(--text); outline: none;
+    }
+    .tag-box {
+      background: var(--well); border-radius: 12px; padding: 10px; min-height: 112px;
+      max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    }
+    .tag-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tag-pill {
+      display: inline-flex; align-items: center; gap: 6px; border-radius: 999px;
+      padding: 4px 10px; font-size: 13px; font-weight: 500;
+      transition: background-color .15s ease-out;
+    }
+    .tag-pill.tone-blue { background: rgba(59,130,246,.16); color: #93c5fd; }
+    .tag-pill.tone-rose { background: rgba(244,63,94,.16); color: #fda4af; }
+    .tag-pill.tone-slate { background: #1e293b; color: #e2e8f0; }
+    .tag-pill button {
+      border: none; background: transparent; color: inherit; cursor: pointer; opacity: .75;
+      font-size: 13px; line-height: 1; padding: 0 2px; border-radius: 999px;
+    }
+    .tag-pill button:hover { opacity: 1; background: rgba(0,0,0,.25); }
+    .tag-input-row {
+      display: flex; align-items: center; gap: 8px; border-top: 1px solid rgba(148,163,184,.12);
+      padding-top: 8px; margin-top: auto;
+    }
+    .tag-input-row input {
+      flex: 1; border: none; background: transparent; color: var(--text); font-size: 13px; outline: none;
+    }
+    .tag-hint { font-size: 12px; color: #64748b; margin-top: 6px; }
+
+    /* Sticky Save Footer */
+    #protectionStickyBar {
+      position: fixed; bottom: 20px; left: 50%; transform: translate(-50%, 24px);
+      width: min(92vw, 660px); background: rgba(17, 24, 39, 0.96); backdrop-filter: blur(14px);
+      border-radius: 14px; padding: 12px 16px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 12px; z-index: 900;
+      box-shadow: 0 20px 50px rgba(0,0,0,.6); opacity: 0; pointer-events: none;
+      transition: transform .2s ease-out, opacity .2s ease-out;
+    }
+    #protectionStickyBar.show { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+
+    /* Command Palette Modal */
+    #cmdPaletteModal {
+      position: fixed; inset: 0; z-index: 9500; background: rgba(0,0,0,.62); backdrop-filter: blur(4px);
+      display: none; align-items: flex-start; justify-content: center; padding-top: 90px;
+    }
+    #cmdPaletteModal.open { display: flex; }
+    .cmd-dialog {
+      width: min(92vw, 520px); background: var(--panel); border-radius: 14px; padding: 14px;
+      box-shadow: 0 24px 60px rgba(0,0,0,.65);
+    }
+    .cmd-results { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; max-height: 300px; overflow-y: auto; }
+    .cmd-item {
+      border: none; background: var(--well); color: #cbd5e1; text-align: left; padding: 10px 12px;
+      border-radius: 9px; font-size: 13px; font-weight: 500; cursor: pointer;
+      transition: background-color .15s ease-out, color .15s ease-out;
+    }
+    .cmd-item:hover { background: var(--panel-2); color: #fff; }
 
     /* Live Logs */
-    .log-feed {
-      max-height: 430px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
-    }
+    .log-feed { max-height: 430px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .log-item {
       display: flex; gap: 10px; align-items: flex-start; padding: 10px;
-      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; font-size: 13px;
+      background: var(--well); border-radius: 10px; font-size: 13px;
     }
     .log-item img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: var(--panel-2); flex-shrink: 0; }
-    .log-meta { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .log-meta { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
     .log-meta strong { color: #60a5fa; }
 
     /* Group cards */
     .group-list { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; }
-    .group-card {
-      background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
-    }
+    .group-card { background: var(--well); border-radius: 12px; padding: 13px 15px; }
     .group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
     .group-title { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
     .group-title img { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; background: var(--panel-2); }
     .switches { display: flex; flex-wrap: wrap; gap: 6px; }
     .pill-toggle {
-      font-size: 12px; padding: 5px 10px; border-radius: 8px; cursor: pointer;
-      border: 1px solid var(--border); background: var(--panel); color: var(--muted); transition: .15s;
+      font-size: 12px; padding: 6px 11px; border-radius: 8px; cursor: pointer; border: none;
+      background: var(--panel); color: var(--muted); transition: background-color .15s ease-out, color .15s ease-out;
     }
-    .pill-toggle.on { background: rgba(16,185,129,.18); border-color: var(--success); color: #34d399; font-weight: 600; }
+    .pill-toggle:hover { background: var(--panel-2); color: var(--text); }
+    .pill-toggle.on { background: rgba(16,185,129,.18); color: #34d399; font-weight: 600; }
 
     /* Table */
     .table-wrap { overflow-x: auto; max-height: 65vh; overflow-y: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
     th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
-    code { background: var(--bg); padding: 2px 6px; border-radius: 6px; color: #93c5fd; font-size: 12px; }
+    code { background: var(--well); padding: 2px 6px; border-radius: 6px; color: #93c5fd; font-size: 12px; }
 
     /* Inbox Chat */
     .inbox-layout { display: grid; grid-template-columns: 310px 1fr; gap: 14px; height: 74vh; min-height: 460px; }
@@ -155,35 +344,43 @@
     .inbox-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .conv-item {
       display: flex; gap: 10px; align-items: center; padding: 10px; border-radius: 10px;
-      background: var(--bg); border: 1px solid var(--border); cursor: pointer; transition: .15s;
+      background: var(--well); cursor: pointer; transition: background-color .15s ease-out;
     }
-    .conv-item:hover, .conv-item.active { border-color: var(--primary); background: rgba(59,130,246,.12); }
+    .conv-item:hover, .conv-item.active { background: rgba(59,130,246,.16); }
     .conv-item img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; background: var(--panel-2); flex-shrink: 0; }
     .conv-body { flex: 1; min-width: 0; }
     .conv-name { font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
     .conv-preview { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
     .unread-pill { background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
     .chat-box { display: flex; flex-direction: column; overflow: hidden; }
-    .chat-messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--bg); border-radius: 10px; border: 1px solid var(--border); margin-bottom: 10px; }
+    .chat-messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--well); border-radius: 10px; margin-bottom: 10px; }
     .bubble { max-width: 78%; padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; word-break: break-word; }
-    .bubble.in { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); }
+    .bubble.in { align-self: flex-start; background: var(--panel-2); }
     .bubble.out { align-self: flex-end; background: var(--primary); color: #fff; }
-    .bubble-time { font-size: 10px; opacity: .7; margin-top: 4px; text-align: right; }
+    .bubble-time { font-size: 11px; opacity: .7; margin-top: 4px; text-align: right; }
 
     /* Toast */
     #toast {
       position: fixed; bottom: 20px; right: 20px; background: var(--panel-2); color: var(--text);
-      border: 1px solid var(--border); padding: 12px 16px; border-radius: 10px;
-      box-shadow: 0 12px 30px rgba(0,0,0,.45); display: none; z-index: 10000; font-size: 13px;
+      padding: 12px 16px; border-radius: 11px; box-shadow: 0 12px 30px rgba(0,0,0,.5);
+      display: none; z-index: 10000; font-size: 13px; font-weight: 500;
     }
 
+    @media (max-width: 1050px) {
+      .two-col, .stepper-grid.cols-3 { grid-template-columns: 1fr; }
+    }
     @media (max-width: 900px) {
-      .layout { grid-template-columns: 1fr; }
-      .sidebar { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--border); padding: 10px; }
+      .layout, .layout.collapsed { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; flex-direction: row; overflow-x: auto; padding: 10px; }
       .brand, .sidebar-footer { display: none; }
       .nav-btn { white-space: nowrap; width: auto; }
-      .two-col { grid-template-columns: 1fr; }
-      .main { max-height: none; padding: 14px; }
+      .nav-btn.active::before { display: none; }
+      .stepper-grid { grid-template-columns: 1fr; }
+      .cmd-trigger { display: none; }
+      .main { max-height: none; padding: 0 14px 96px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
     }
   </style>
 </head>
@@ -208,38 +405,47 @@
 
   <!-- APP -->
   <div id="app">
-    <div class="layout">
+    <div class="layout" id="appLayout">
       <aside class="sidebar">
         <div class="brand">
-          <div class="brand-icon"><i class="fas fa-robot"></i></div>
-          <div>
-            <h1>Bot Zalo NQL</h1>
-            <span>Control Panel Pro</span>
+          <div class="brand-left">
+            <div class="brand-icon"><i class="fas fa-robot"></i></div>
+            <div class="brand-text">
+              <h1>Bot Zalo NQL</h1>
+              <span>Control Panel Pro</span>
+            </div>
           </div>
+          <button id="toggleSidebarBtn" class="collapse-btn" title="Thu gọn / Mở rộng menu">
+            <i class="fas fa-bars"></i>
+          </button>
         </div>
-        <button class="nav-btn active" data-tab="dashboard"><i class="fas fa-tachometer-alt"></i> Tổng quan</button>
-        <button class="nav-btn" data-tab="inbox"><i class="fas fa-inbox"></i> Hộp thư Bot <span id="inboxUnreadBadge" class="unread-pill" style="margin-left:auto;display:none">0</span></button>
-        <button class="nav-btn" data-tab="groups"><i class="fas fa-users"></i> Quản lý Nhóm</button>
-        <button class="nav-btn" data-tab="protection"><i class="fas fa-shield-alt"></i> Cấu hình Bảo Vệ</button>
-        <button class="nav-btn" data-tab="tools"><i class="fas fa-user-plus"></i> Quét TV / Kết Bạn / Vào Nhóm</button>
-        <button class="nav-btn" data-tab="messaging"><i class="fas fa-paper-plane"></i> Gửi Tin Nhắn</button>
-        <button class="nav-btn" data-tab="commands"><i class="fas fa-terminal"></i> Quản lý Lệnh</button>
-        <button class="nav-btn" data-tab="admins"><i class="fas fa-user-shield"></i> Quản lý Admin</button>
-        <button class="nav-btn" data-tab="git"><i class="fab fa-git-alt"></i> Cập nhật Git</button>
-        <button class="nav-btn" data-tab="settings"><i class="fas fa-cog"></i> Cài đặt IP / Port</button>
+        <button class="nav-btn active" data-tab="dashboard" title="Tổng quan"><i class="fas fa-tachometer-alt"></i> <span class="nav-label">Tổng quan</span></button>
+        <button class="nav-btn" data-tab="inbox" title="Hộp thư Bot"><i class="fas fa-inbox"></i> <span class="nav-label">Hộp thư Bot</span> <span id="inboxUnreadBadge" class="unread-pill" style="margin-left:auto;display:none">0</span></button>
+        <button class="nav-btn" data-tab="groups" title="Quản lý Nhóm"><i class="fas fa-users"></i> <span class="nav-label">Quản lý Nhóm</span></button>
+        <button class="nav-btn" data-tab="protection" title="Cấu hình Bảo Vệ"><i class="fas fa-shield-alt"></i> <span class="nav-label">Cấu hình Bảo Vệ</span></button>
+        <button class="nav-btn" data-tab="tools" title="Quét TV / Kết Bạn / Vào Nhóm"><i class="fas fa-user-plus"></i> <span class="nav-label">Quét TV & Vào Nhóm</span></button>
+        <button class="nav-btn" data-tab="messaging" title="Gửi Tin Nhắn"><i class="fas fa-paper-plane"></i> <span class="nav-label">Gửi Tin Nhắn</span></button>
+        <button class="nav-btn" data-tab="commands" title="Quản lý Lệnh"><i class="fas fa-terminal"></i> <span class="nav-label">Quản lý Lệnh</span></button>
+        <button class="nav-btn" data-tab="admins" title="Quản lý Admin"><i class="fas fa-user-shield"></i> <span class="nav-label">Quản lý Admin</span></button>
+        <button class="nav-btn" data-tab="git" title="Cập nhật Git"><i class="fab fa-git-alt"></i> <span class="nav-label">Cập nhật Git</span></button>
+        <button class="nav-btn" data-tab="settings" title="Cài đặt IP / Port"><i class="fas fa-cog"></i> <span class="nav-label">Cài đặt IP / Port</span></button>
 
         <div class="sidebar-footer">
-          <button id="restartBotBtn" class="btn btn-warn btn-sm"><i class="fas fa-redo"></i> Khởi động lại Bot</button>
-          <button id="logoutBtn" class="btn btn-ghost btn-sm"><i class="fas fa-sign-out-alt"></i> Đăng xuất</button>
+          <button id="restartBotBtn" class="btn btn-warn btn-sm" title="Khởi động lại Bot"><i class="fas fa-redo"></i> <span class="footer-label">Khởi động lại Bot</span></button>
+          <button id="logoutBtn" class="btn btn-ghost btn-sm" title="Đăng xuất"><i class="fas fa-sign-out-alt"></i> <span class="footer-label">Đăng xuất</span></button>
         </div>
       </aside>
 
       <main class="main">
         <div class="topbar">
           <h2 id="pageTitle">Tổng quan hệ thống</h2>
+          <button id="openCmdPaletteBtn" class="cmd-trigger" type="button">
+            <span><i class="fas fa-search" style="margin-right:8px;opacity:.7"></i>Tìm nhanh mục cấu hình...</span>
+            <span class="cmd-kbd">Ctrl K</span>
+          </button>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <span class="badge"><span class="dot" id="connDot"></span> <span id="connStatus">Đang kết nối...</span></span>
-            <span class="badge" id="ipBadge"><i class="fas fa-network-wired"></i> ...</span>
+            <span class="badge" id="ipBadge"><i class="fas fa-network-wired" style="color:#3b82f6"></i> ...</span>
           </div>
         </div>
 
@@ -351,136 +557,361 @@
 
         <!-- TAB: PROTECTION SETTINGS -->
         <section id="tab-protection" class="tab">
+          <div class="seg-tabs" id="protSegTabs">
+            <button type="button" class="seg-tab active" data-filter="all">Tất cả</button>
+            <button type="button" class="seg-tab" data-filter="spam">Chống Spam</button>
+            <button type="button" class="seg-tab" data-filter="link">Chống Link</button>
+            <button type="button" class="seg-tab" data-filter="ads">Chống Quảng Cáo</button>
+            <button type="button" class="seg-tab" data-filter="badwords">Từ Cấm</button>
+          </div>
+
+          <!-- Thông báo & Cảnh cáo -->
           <div class="card" style="margin-bottom:16px">
-            <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">
-              <strong style="font-size:14px"><i class="fas fa-bell" style="color:#60a5fa"></i> Tùy chọn Thông báo & Cảnh cáo:</strong>
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
-                <input type="checkbox" id="optWarnOnDelete" checked /> Gửi cảnh cáo khi xóa tin vi phạm (Spam / Link / Quảng cáo)
+            <div class="card-header">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span class="card-icon-wrap"><i class="fas fa-bell" style="color:#3b82f6"></i></span>
+                <div>
+                  <h3>Thông báo và cảnh cáo nhóm</h3>
+                  <div class="card-desc">Kiểm soát việc Bot nhắn phản hồi khi xóa vi phạm hoặc bật/tắt tính năng</div>
+                </div>
+              </div>
+              <button id="saveNotifyOptBtn" class="icon-save-btn" type="button" title="Lưu mục Thông báo">
+                <i class="fas fa-check"></i>
+              </button>
+            </div>
+            <div class="two-col" style="gap:10px">
+              <label class="toggle-row">
+                <span class="toggle-text">
+                  <strong>Gửi cảnh cáo khi xóa tin vi phạm</strong>
+                  <span>Nhắc nhở người dùng khi xóa Spam, Link hoặc Quảng cáo</span>
+                </span>
+                <span class="switch-wrap tone-emerald">
+                  <input type="checkbox" id="optWarnOnDelete" checked />
+                  <span class="switch-slider"></span>
+                </span>
               </label>
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer">
-                <input type="checkbox" id="optNotifyOnToggle" checked /> Thông báo vào nhóm khi Bật / Tắt tính năng
+              <label class="toggle-row">
+                <span class="toggle-text">
+                  <strong>Thông báo vào nhóm khi Bật / Tắt tính năng</strong>
+                  <span>Gửi tin nhắn xác nhận vào nhóm mỗi khi đổi cấu hình</span>
+                </span>
+                <span class="switch-wrap">
+                  <input type="checkbox" id="optNotifyOnToggle" checked />
+                  <span class="switch-slider"></span>
+                </span>
               </label>
-              <button id="saveNotifyOptBtn" class="btn btn-sm" style="margin-left:auto"><i class="fas fa-save"></i> Lưu tùy chọn</button>
             </div>
           </div>
 
-          <div class="two-col" style="margin-bottom:16px">
-            <!-- 1. ANTI SPAM -->
-            <div class="card">
+          <!-- Bento Grid 2 cột cho 4 khu vực cấu hình -->
+          <div class="two-col" style="align-items:start">
+            <!-- CHỐNG SPAM -->
+            <div class="card prot-section" data-prot="spam">
               <div class="card-header">
-                <h3><i class="fas fa-bolt" style="color:#f59e0b"></i> 1. Cấu hình Chống Spam</h3>
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="card-icon-wrap"><i class="fas fa-bolt" style="color:#f43f5e"></i></span>
+                  <div>
+                    <h3>Chống Spam tin nhắn</h3>
+                    <div class="card-desc">Tự động xóa và chặn thành viên gửi dồn hoặc lặp nội dung</div>
+                  </div>
+                </div>
+                <button id="saveSpamCfgBtn" class="icon-save-btn" type="button" title="Lưu Chống Spam">
+                  <i class="fas fa-check"></i>
+                </button>
               </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                <div class="field">
-                  <label>Số tin tối đa (spam nhanh)</label>
-                  <input id="spMaxMsgs" type="number" class="input" value="3" min="2" />
+              <div class="stepper-grid">
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Tin nhắn tối đa</div>
+                    <div class="stepper-unit">tin / đợt</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="spMaxMsgs">−</button>
+                    <input id="spMaxMsgs" type="number" class="stepper-val" value="3" min="2" max="30" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="spMaxMsgs">+</button>
+                  </div>
                 </div>
-                <div class="field">
-                  <label>Trong khoảng (giây)</label>
-                  <input id="spTimeSec" type="number" class="input" value="5" min="1" />
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Trong khoảng</div>
+                    <div class="stepper-unit">giây</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="spTimeSec">−</button>
+                    <input id="spTimeSec" type="number" class="stepper-val" value="5" min="1" max="60" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="spTimeSec">+</button>
+                  </div>
                 </div>
-                <div class="field">
-                  <label>Số tin lặp giống nhau</label>
-                  <input id="spRepThresh" type="number" class="input" value="3" min="2" />
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Số tin lặp giống nhau</div>
+                    <div class="stepper-unit">tin liên tiếp</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="spRepThresh">−</button>
+                    <input id="spRepThresh" type="number" class="stepper-val" value="3" min="2" max="20" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="spRepThresh">+</button>
+                  </div>
                 </div>
-                <div class="field">
-                  <label>Cửa sổ tin lặp (giây)</label>
-                  <input id="spRepSec" type="number" class="input" value="15" min="5" />
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Cửa sổ tin lặp</div>
+                    <div class="stepper-unit">giây</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="spRepSec">−</button>
+                    <input id="spRepSec" type="number" class="stepper-val" value="15" min="5" max="120" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="spRepSec">+</button>
+                  </div>
                 </div>
-                <div class="field">
-                  <label>Cảnh cáo bao nhiêu lần → Ban</label>
-                  <input id="spMaxWarn" type="number" class="input" value="3" min="1" />
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Cảnh cáo để chặn</div>
+                    <div class="stepper-unit">lần vi phạm</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="spMaxWarn">−</button>
+                    <input id="spMaxWarn" type="number" class="stepper-val" value="3" min="1" max="10" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="spMaxWarn">+</button>
+                  </div>
                 </div>
-                <div class="field">
-                  <label>Thời gian nhớ vi phạm (phút)</label>
-                  <input id="spMemMin" type="number" class="input" value="30" min="1" />
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Thời gian nhớ vi phạm</div>
+                    <div class="stepper-unit">phút</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="spMemMin">−</button>
+                    <input id="spMemMin" type="number" class="stepper-val" value="30" min="1" max="180" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="spMemMin">+</button>
+                  </div>
                 </div>
               </div>
-              <button id="saveSpamCfgBtn" class="btn btn-warn"><i class="fas fa-save"></i> Lưu Chống Spam</button>
             </div>
 
-            <!-- 2. ANTI LINK -->
-            <div class="card">
+            <!-- CHỐNG LINK & QR -->
+            <div class="card prot-section" data-prot="link">
               <div class="card-header">
-                <h3><i class="fas fa-link" style="color:#3b82f6"></i> 2. Cấu hình Chống Link</h3>
-              </div>
-              <div class="field">
-                <label>Tên miền ĐƯỢC PHÉP gửi (cách nhau bằng dấu phẩy — mọi link khác bị xóa)</label>
-                <input id="allowedDomainsInput" class="input" placeholder="drive.google.com, mediafire.com" />
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                <div class="field">
-                  <label>Vi phạm bao nhiêu lần → Ban</label>
-                  <input id="alMaxViol" type="number" class="input" value="3" min="1" />
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="card-icon-wrap"><i class="fas fa-link" style="color:#3b82f6"></i></span>
+                  <div>
+                    <h3>Chống Link và mã QR</h3>
+                    <div class="card-desc">Chỉ giữ lại tên miền cho phép, xóa mọi link và ảnh QR khác</div>
+                  </div>
                 </div>
-                <div class="field">
-                  <label>Thời gian nhớ vi phạm (phút)</label>
-                  <input id="alMemMin" type="number" class="input" value="30" min="1" />
+                <button id="saveAllowedDomainsBtn" class="icon-save-btn" type="button" title="Lưu Chống Link">
+                  <i class="fas fa-check"></i>
+                </button>
+              </div>
+
+              <div style="margin-bottom:12px">
+                <div class="tag-head">
+                  <label>Tên miền được phép gửi <span id="allowedDomainsCount" class="tabular-nums" style="color:var(--muted)">(0)</span></label>
+                </div>
+                <div class="tag-box" id="allowedDomainsTagBox">
+                  <div class="tag-pills" id="allowedDomainsPills"></div>
+                  <div class="tag-input-row">
+                    <input id="allowedDomainsDraft" type="text" placeholder="VD: drive.google.com, mediafire.com (nhấn Enter)" />
+                    <button type="button" id="allowedDomainsAddBtn" class="btn btn-ghost btn-sm"><i class="fas fa-plus"></i> Thêm</button>
+                  </div>
+                </div>
+                <input type="hidden" id="allowedDomainsInput" />
+              </div>
+
+              <div class="stepper-grid" style="margin-bottom:12px">
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Vi phạm để chặn</div>
+                    <div class="stepper-unit">lần</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="alMaxViol">−</button>
+                    <input id="alMaxViol" type="number" class="stepper-val" value="3" min="1" max="10" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="alMaxViol">+</button>
+                  </div>
+                </div>
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Thời gian nhớ vi phạm</div>
+                    <div class="stepper-unit">phút</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="alMemMin">−</button>
+                    <input id="alMemMin" type="number" class="stepper-val" value="30" min="1" max="180" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="alMemMin">+</button>
+                  </div>
                 </div>
               </div>
-              <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px;font-size:13px">
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="optBlockObfLink" checked /> Chặn link xóa cách (VD: <code>https:// 2607227 .click</code>)
+
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <strong>Chặn link lách cách khoảng trắng</strong>
+                    <span>Phát hiện dạng https:// 2607227 .click</span>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="optBlockObfLink" checked />
+                    <span class="switch-slider"></span>
+                  </span>
                 </label>
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="optBlockInvalidQrLink" checked /> Xóa ảnh chứa QR link không hợp lệ
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <strong>Xóa ảnh chứa QR link không hợp lệ</strong>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="optBlockInvalidQrLink" checked />
+                    <span class="switch-slider"></span>
+                  </span>
                 </label>
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="optBlockAllQrImage" checked /> Xóa mọi ảnh có chứa mã QR
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <strong>Xóa mọi ảnh có chứa mã QR</strong>
+                  </span>
+                  <span class="switch-wrap tone-rose">
+                    <input type="checkbox" id="optBlockAllQrImage" checked />
+                    <span class="switch-slider"></span>
+                  </span>
                 </label>
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="optBlockImageInvalidLink" checked /> Xóa ảnh có in link không hợp lệ (OCR)
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <strong>Xóa ảnh có in link không hợp lệ (OCR)</strong>
+                  </span>
+                  <span class="switch-wrap">
+                    <input type="checkbox" id="optBlockImageInvalidLink" checked />
+                    <span class="switch-slider"></span>
+                  </span>
                 </label>
               </div>
-              <button id="saveAllowedDomainsBtn" class="btn"><i class="fas fa-save"></i> Lưu Chống Link</button>
+            </div>
+
+            <!-- CHỐNG QUẢNG CÁO -->
+            <div class="card prot-section" data-prot="ads">
+              <div class="card-header">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="card-icon-wrap"><i class="fas fa-bullhorn" style="color:#f43f5e"></i></span>
+                  <div>
+                    <h3>Chống Quảng Cáo và Seeding</h3>
+                    <div class="card-desc">Nhận diện bài rao bán dịch vụ, tuyển CTV, SĐT liên hệ hoặc banner ảnh</div>
+                  </div>
+                </div>
+                <button id="saveAdsCfgBtn" class="icon-save-btn" type="button" title="Lưu Chống Quảng Cáo">
+                  <i class="fas fa-check"></i>
+                </button>
+              </div>
+
+              <div style="margin-bottom:12px">
+                <div class="tag-head">
+                  <label>Từ khóa quảng cáo <span id="adsKeywordsCount" class="tabular-nums" style="color:var(--muted)">(0)</span></label>
+                  <input id="adsKeywordsFilter" class="tag-filter" type="text" placeholder="Lọc nhanh từ khóa..." />
+                </div>
+                <div class="tag-box" id="adsKeywordsTagBox">
+                  <div class="tag-pills" id="adsKeywordsPills"></div>
+                  <div class="tag-input-row">
+                    <input id="adsKeywordsDraft" type="text" placeholder="Nhập từ khóa rồi nhấn Enter hoặc dán nhiều từ..." />
+                    <button type="button" id="adsKeywordsAddBtn" class="btn btn-ghost btn-sm"><i class="fas fa-plus"></i> Thêm</button>
+                  </div>
+                </div>
+                <div class="tag-hint">Nhấn Enter hoặc dấu phẩy để thêm nhanh. Có thể dán nhiều từ cùng lúc.</div>
+                <input type="hidden" id="adsKeywordsInput" />
+              </div>
+
+              <div class="stepper-grid cols-3" style="margin-bottom:12px">
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Trùng tối thiểu</div>
+                    <div class="stepper-unit">từ khóa</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="adsMinHits">−</button>
+                    <input id="adsMinHits" type="number" class="stepper-val" value="2" min="1" max="10" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="adsMinHits">+</button>
+                  </div>
+                </div>
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Vi phạm → Ban</div>
+                    <div class="stepper-unit">lần</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="adsMaxViol">−</button>
+                    <input id="adsMaxViol" type="number" class="stepper-val" value="3" min="1" max="10" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="adsMaxViol">+</button>
+                  </div>
+                </div>
+                <div class="stepper">
+                  <div class="stepper-meta">
+                    <div class="stepper-label">Thời gian nhớ</div>
+                    <div class="stepper-unit">phút</div>
+                  </div>
+                  <div class="stepper-ctrl">
+                    <button type="button" class="stepper-btn" data-step="-1" data-target="adsMemMin">−</button>
+                    <input id="adsMemMin" type="number" class="stepper-val" value="30" min="1" max="180" />
+                    <button type="button" class="stepper-btn" data-step="1" data-target="adsMemMin">+</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="toggle-list">
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <strong>Chặn tin kèm SĐT Zalo / Liên hệ</strong>
+                  </span>
+                  <span class="switch-wrap tone-rose">
+                    <input type="checkbox" id="adsBlockPhone" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <strong>Quét ảnh banner quảng cáo (OCR)</strong>
+                  </span>
+                  <span class="switch-wrap tone-rose">
+                    <input type="checkbox" id="adsScanOcr" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <!-- LỌC TỪ CẤM -->
+            <div class="card prot-section" data-prot="badwords">
+              <div class="card-header">
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="card-icon-wrap"><i class="fas fa-ban" style="color:#f43f5e"></i></span>
+                  <div>
+                    <h3>Bộ lọc Từ Cấm</h3>
+                    <div class="card-desc">Tự động thu hồi tin nhắn chứa từ ngữ bị cấm trong nhóm</div>
+                  </div>
+                </div>
+                <button id="saveBadWordsBtn" class="icon-save-btn" type="button" title="Lưu Từ Cấm">
+                  <i class="fas fa-check"></i>
+                </button>
+              </div>
+
+              <div class="tag-head">
+                <label>Danh sách từ cấm <span style="color:var(--muted)">(<span id="badWordsCount" class="tabular-nums">0</span>)</span></label>
+                <input id="badWordsFilter" class="tag-filter" type="text" placeholder="Lọc nhanh từ cấm..." />
+              </div>
+              <div class="tag-box" id="badWordsTagBox" style="min-height:220px;max-height:340px">
+                <div class="tag-pills" id="badWordsPills"></div>
+                <div class="tag-input-row">
+                  <input id="badWordsDraft" type="text" placeholder="Nhập từ cấm rồi nhấn Enter hoặc dán cả danh sách..." />
+                  <button type="button" id="badWordsAddBtn" class="btn btn-ghost btn-sm"><i class="fas fa-plus"></i> Thêm</button>
+                </div>
+              </div>
+              <div class="tag-hint">Bấm dấu × trên từng thẻ để xóa, hoặc nhấn Backspace khi ô nhập trống.</div>
+              <input type="hidden" id="badWordsInput" />
             </div>
           </div>
 
-          <div class="two-col">
-            <!-- 3. ANTI ADS -->
-            <div class="card">
-              <div class="card-header">
-                <h3><i class="fas fa-bullhorn" style="color:#ef4444"></i> 3. Cấu hình Chống Quảng Cáo</h3>
-              </div>
-              <div class="field">
-                <label>Danh sách từ khóa quảng cáo (cách nhau bằng dấu phẩy hoặc xuống dòng)</label>
-                <textarea id="adsKeywordsInput" rows="5" placeholder="thu mua, tuyển ctv, locket gold, dịch vụ, ib ngay, xóa cách..."></textarea>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
-                <div class="field">
-                  <label>Trùng tối thiểu (từ)</label>
-                  <input id="adsMinHits" type="number" class="input" value="2" min="1" />
-                </div>
-                <div class="field">
-                  <label>Vi phạm → Ban</label>
-                  <input id="adsMaxViol" type="number" class="input" value="3" min="1" />
-                </div>
-                <div class="field">
-                  <label>Nhớ (phút)</label>
-                  <input id="adsMemMin" type="number" class="input" value="30" min="1" />
-                </div>
-              </div>
-              <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px;font-size:13px">
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="adsBlockPhone" checked /> Chặn tin kèm SĐT Zalo/Liên hệ
-                </label>
-                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-                  <input type="checkbox" id="adsScanOcr" checked /> Quét ảnh banner quảng cáo (OCR)
-                </label>
-              </div>
-              <button id="saveAdsCfgBtn" class="btn btn-danger"><i class="fas fa-save"></i> Lưu Chống Quảng Cáo</button>
+          <!-- Sticky Footer: chỉ hiện khi có thay đổi chưa lưu -->
+          <div id="protectionStickyBar">
+            <div style="font-size:14px;color:#e2e8f0">
+              Bạn có <strong id="protDirtyCount" class="tabular-nums" style="color:#60a5fa">0</strong> mục cấu hình chưa lưu.
             </div>
-
-            <!-- 4. BAD WORDS -->
-            <div class="card">
-              <div class="card-header">
-                <h3><i class="fas fa-ban" style="color:#a855f7"></i> 4. Danh sách Lọc Từ Cấm (<span id="badWordsCount">0</span>)</h3>
-              </div>
-              <div class="field">
-                <label>Mỗi từ/cụm từ cấm cách nhau bằng dấu phẩy hoặc xuống dòng</label>
-                <textarea id="badWordsInput" rows="9" placeholder="Nhập các từ cấm tại đây..."></textarea>
-              </div>
-              <button id="saveBadWordsBtn" class="btn btn-success"><i class="fas fa-save"></i> Lưu Danh Sách Từ Cấm</button>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="button" id="protResetAllBtn" class="btn btn-ghost btn-sm"><i class="fas fa-undo"></i> Hoàn tác</button>
+              <button type="button" id="protSaveAllBtn" class="btn btn-success btn-sm"><i class="fas fa-save"></i> Lưu tất cả thay đổi</button>
             </div>
           </div>
         </section>
@@ -782,6 +1213,14 @@
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- Command Palette Modal -->
+  <div id="cmdPaletteModal">
+    <div class="cmd-dialog">
+      <input id="cmdPaletteInput" class="input" placeholder="Gõ để chuyển nhanh (VD: Bảo vệ, Nhóm, Hộp thư, Git...)" />
+      <div id="cmdPaletteList" class="cmd-results"></div>
     </div>
   </div>
 
@@ -1516,128 +1955,390 @@
       if (e.key === "Enter") sendInboxReply();
     });
 
-    // Protection Settings (Anti-Spam, Anti-Link, Anti-Ads, BadWords)
-    async function loadAllowedDomains() {
-      try {
-        const d = await apiFetch("/api/anti-settings");
-        if (!d.ok) return;
-        if (d.antiSpam) {
-          document.getElementById("spMaxMsgs").value = d.antiSpam.maxMessages ?? 3;
-          document.getElementById("spTimeSec").value = d.antiSpam.timeWindowSec ?? 5;
-          document.getElementById("spRepThresh").value = d.antiSpam.repeatedThreshold ?? 3;
-          document.getElementById("spRepSec").value = d.antiSpam.repeatedWindowSec ?? 15;
-          document.getElementById("spMaxWarn").value = d.antiSpam.maxWarnings ?? 3;
-          document.getElementById("spMemMin").value = d.antiSpam.memoryMinutes ?? 30;
+    // Protection Settings (Anti-Spam, Anti-Link, Anti-Ads, BadWords) — TagInput, Stepper, Sticky Save Bar
+    function createTagInput({ pillsId, draftId, addBtnId, hiddenId, countId, filterId, tone = "slate", onChange }) {
+      let tags = [];
+      const pillsEl = document.getElementById(pillsId);
+      const draftEl = document.getElementById(draftId);
+      const addBtn = document.getElementById(addBtnId);
+      const hiddenEl = document.getElementById(hiddenId);
+      const countEl = countId ? document.getElementById(countId) : null;
+      const filterEl = filterId ? document.getElementById(filterId) : null;
+
+      function syncHidden() {
+        hiddenEl.value = tags.join(", ");
+        if (countEl) {
+          countEl.textContent = countId === "badWordsCount" ? String(tags.length) : `(${tags.length})`;
         }
-        if (d.antiLink) {
-          document.getElementById("allowedDomainsInput").value = (d.antiLink.domains || []).join(", ");
-          const o = d.antiLink.options || {};
-          document.getElementById("alMaxViol").value = o.maxViolations ?? 3;
-          document.getElementById("alMemMin").value = o.memoryMinutes ?? 30;
-          document.getElementById("optBlockObfLink").checked = o.blockObfuscatedLink !== false;
-          document.getElementById("optBlockInvalidQrLink").checked = o.blockInvalidQrLink !== false;
-          document.getElementById("optBlockAllQrImage").checked = o.blockAllQrImage !== false;
-          document.getElementById("optBlockImageInvalidLink").checked = o.blockImageWithInvalidLink !== false;
+      }
+
+      function render() {
+        const q = filterEl ? (filterEl.value || "").trim().toLowerCase() : "";
+        const visible = q ? tags.filter((t) => t.toLowerCase().includes(q)) : tags;
+        pillsEl.innerHTML = visible
+          .map(
+            (t) =>
+              `<span class="tag-pill tone-${tone}"><span>${escapeHtml(t)}</span><button type="button" data-remove="${escapeHtml(t)}" aria-label="Xóa">×</button></span>`
+          )
+          .join("");
+        if (!visible.length && q) {
+          pillsEl.innerHTML = `<span style="font-size:12px;color:#64748b">Không có từ khớp "${escapeHtml(q)}"</span>`;
         }
-        if (d.antiAds) {
-          document.getElementById("adsKeywordsInput").value = (d.antiAds.keywords || []).join(", ");
-          document.getElementById("adsMinHits").value = d.antiAds.minKeywordHits ?? 2;
-          document.getElementById("adsMaxViol").value = d.antiAds.maxViolations ?? 3;
-          document.getElementById("adsMemMin").value = d.antiAds.memoryMinutes ?? 30;
-          document.getElementById("adsBlockPhone").checked = d.antiAds.blockPhoneWithPromo !== false;
-          document.getElementById("adsScanOcr").checked = d.antiAds.scanImageOcr !== false;
+        syncHidden();
+      }
+
+      function commitRaw(raw) {
+        const incoming = String(raw || "")
+          .split(/[\r\n,;]+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (!incoming.length) return;
+        const lowerSet = new Set(tags.map((t) => t.toLowerCase()));
+        let added = false;
+        for (const token of incoming) {
+          const k = token.toLowerCase();
+          if (!lowerSet.has(k)) {
+            lowerSet.add(k);
+            tags.push(token);
+            added = true;
+          }
         }
-        if (Array.isArray(d.badWords)) {
-          document.getElementById("badWordsInput").value = d.badWords.join(", ");
-          document.getElementById("badWordsCount").textContent = d.badWords.length;
+        draftEl.value = "";
+        if (added) {
+          render();
+          onChange && onChange(tags);
         }
-        if (d.notifyOptions) {
-          document.getElementById("optWarnOnDelete").checked = d.notifyOptions.warnOnDelete !== false;
-          document.getElementById("optNotifyOnToggle").checked = d.notifyOptions.notifyOnToggle !== false;
+      }
+
+      pillsEl.addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-remove]");
+        if (!btn) return;
+        const val = btn.getAttribute("data-remove");
+        tags = tags.filter((t) => t !== val);
+        render();
+        onChange && onChange(tags);
+      });
+
+      draftEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === ",") {
+          e.preventDefault();
+          commitRaw(draftEl.value);
+        } else if (e.key === "Backspace" && !draftEl.value && tags.length && !(filterEl && filterEl.value)) {
+          tags.pop();
+          render();
+          onChange && onChange(tags);
         }
-      } catch {}
+      });
+
+      draftEl.addEventListener("paste", (e) => {
+        const pasted = (e.clipboardData || window.clipboardData).getData("text");
+        if (/[\r\n,;]/.test(pasted)) {
+          e.preventDefault();
+          commitRaw(pasted);
+        }
+      });
+
+      if (addBtn) addBtn.onclick = () => commitRaw(draftEl.value);
+      if (filterEl) filterEl.oninput = render;
+
+      return {
+        setTags(list) {
+          tags = Array.isArray(list) ? list.map((s) => String(s).trim()).filter(Boolean) : [];
+          render();
+        },
+        getTags() {
+          return [...tags];
+        },
+      };
     }
 
-    document.getElementById("saveNotifyOptBtn").onclick = async () => {
-      const d = await apiFetch("/api/anti-settings/notify", {
-        method: "POST",
-        body: JSON.stringify({
+    let protSavedSnapshot = null;
+
+    const allowedDomainsTags = createTagInput({
+      pillsId: "allowedDomainsPills",
+      draftId: "allowedDomainsDraft",
+      addBtnId: "allowedDomainsAddBtn",
+      hiddenId: "allowedDomainsInput",
+      countId: "allowedDomainsCount",
+      tone: "blue",
+      onChange: () => updateProtDirtyUI(),
+    });
+    const adsKeywordsTags = createTagInput({
+      pillsId: "adsKeywordsPills",
+      draftId: "adsKeywordsDraft",
+      addBtnId: "adsKeywordsAddBtn",
+      hiddenId: "adsKeywordsInput",
+      countId: "adsKeywordsCount",
+      filterId: "adsKeywordsFilter",
+      tone: "rose",
+      onChange: () => updateProtDirtyUI(),
+    });
+    const badWordsTags = createTagInput({
+      pillsId: "badWordsPills",
+      draftId: "badWordsDraft",
+      addBtnId: "badWordsAddBtn",
+      hiddenId: "badWordsInput",
+      countId: "badWordsCount",
+      filterId: "badWordsFilter",
+      tone: "slate",
+      onChange: () => updateProtDirtyUI(),
+    });
+
+    function readCurrentProtState() {
+      return {
+        notify: {
           warnOnDelete: document.getElementById("optWarnOnDelete").checked,
           notifyOnToggle: document.getElementById("optNotifyOnToggle").checked,
-        }),
-      });
-      if (d.ok) toast(d.message);
-      else toast("Lỗi: " + (d.error || "Không lưu được"));
-    };
-
-    document.getElementById("saveSpamCfgBtn").onclick = async () => {
-      const d = await apiFetch("/api/anti-settings/spam", {
-        method: "POST",
-        body: JSON.stringify({
+        },
+        spam: {
           maxMessages: Number(document.getElementById("spMaxMsgs").value),
           timeWindowSec: Number(document.getElementById("spTimeSec").value),
           repeatedThreshold: Number(document.getElementById("spRepThresh").value),
           repeatedWindowSec: Number(document.getElementById("spRepSec").value),
           maxWarnings: Number(document.getElementById("spMaxWarn").value),
           memoryMinutes: Number(document.getElementById("spMemMin").value),
-        }),
-      });
-      if (d.ok) toast(d.message);
-      else toast("Lỗi: " + (d.error || "Không lưu được"));
-    };
-
-    document.getElementById("saveAllowedDomainsBtn").onclick = async () => {
-      const raw = document.getElementById("allowedDomainsInput").value || "";
-      const domains = raw.split(/[\r\n,;\s]+/).map((s) => s.trim()).filter(Boolean);
-      const options = {
-        maxViolations: Number(document.getElementById("alMaxViol").value),
-        memoryMinutes: Number(document.getElementById("alMemMin").value),
-        blockObfuscatedLink: document.getElementById("optBlockObfLink").checked,
-        blockInvalidQrLink: document.getElementById("optBlockInvalidQrLink").checked,
-        blockAllQrImage: document.getElementById("optBlockAllQrImage").checked,
-        blockImageWithInvalidLink: document.getElementById("optBlockImageInvalidLink").checked,
-      };
-      const d = await apiFetch("/api/antilink/domains", {
-        method: "POST",
-        body: JSON.stringify({ domains, options }),
-      });
-      if (d.ok) {
-        document.getElementById("allowedDomainsInput").value = d.domains.join(", ");
-        toast(d.message);
-      } else {
-        toast("Lỗi: " + (d.error || "Không lưu được"));
-      }
-    };
-
-    document.getElementById("saveAdsCfgBtn").onclick = async () => {
-      const raw = document.getElementById("adsKeywordsInput").value || "";
-      const keywords = raw.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
-      const d = await apiFetch("/api/anti-settings/ads", {
-        method: "POST",
-        body: JSON.stringify({
-          keywords,
+        },
+        link: {
+          domains: allowedDomainsTags.getTags(),
+          options: {
+            maxViolations: Number(document.getElementById("alMaxViol").value),
+            memoryMinutes: Number(document.getElementById("alMemMin").value),
+            blockObfuscatedLink: document.getElementById("optBlockObfLink").checked,
+            blockInvalidQrLink: document.getElementById("optBlockInvalidQrLink").checked,
+            blockAllQrImage: document.getElementById("optBlockAllQrImage").checked,
+            blockImageWithInvalidLink: document.getElementById("optBlockImageInvalidLink").checked,
+          },
+        },
+        ads: {
+          keywords: adsKeywordsTags.getTags(),
           minKeywordHits: Number(document.getElementById("adsMinHits").value),
           maxViolations: Number(document.getElementById("adsMaxViol").value),
           memoryMinutes: Number(document.getElementById("adsMemMin").value),
           blockPhoneWithPromo: document.getElementById("adsBlockPhone").checked,
           scanImageOcr: document.getElementById("adsScanOcr").checked,
-        }),
-      });
-      if (d.ok) toast(d.message);
-      else toast("Lỗi: " + (d.error || "Không lưu được"));
+        },
+        badwords: badWordsTags.getTags(),
+      };
+    }
+
+    function applyProtStateToDOM(st) {
+      if (!st) return;
+      document.getElementById("optWarnOnDelete").checked = st.notify.warnOnDelete;
+      document.getElementById("optNotifyOnToggle").checked = st.notify.notifyOnToggle;
+      document.getElementById("spMaxMsgs").value = st.spam.maxMessages;
+      document.getElementById("spTimeSec").value = st.spam.timeWindowSec;
+      document.getElementById("spRepThresh").value = st.spam.repeatedThreshold;
+      document.getElementById("spRepSec").value = st.spam.repeatedWindowSec;
+      document.getElementById("spMaxWarn").value = st.spam.maxWarnings;
+      document.getElementById("spMemMin").value = st.spam.memoryMinutes;
+      allowedDomainsTags.setTags(st.link.domains);
+      document.getElementById("alMaxViol").value = st.link.options.maxViolations;
+      document.getElementById("alMemMin").value = st.link.options.memoryMinutes;
+      document.getElementById("optBlockObfLink").checked = st.link.options.blockObfuscatedLink;
+      document.getElementById("optBlockInvalidQrLink").checked = st.link.options.blockInvalidQrLink;
+      document.getElementById("optBlockAllQrImage").checked = st.link.options.blockAllQrImage;
+      document.getElementById("optBlockImageInvalidLink").checked = st.link.options.blockImageWithInvalidLink;
+      adsKeywordsTags.setTags(st.ads.keywords);
+      document.getElementById("adsMinHits").value = st.ads.minKeywordHits;
+      document.getElementById("adsMaxViol").value = st.ads.maxViolations;
+      document.getElementById("adsMemMin").value = st.ads.memoryMinutes;
+      document.getElementById("adsBlockPhone").checked = st.ads.blockPhoneWithPromo;
+      document.getElementById("adsScanOcr").checked = st.ads.scanImageOcr;
+      badWordsTags.setTags(st.badwords);
+      updateProtDirtyUI();
+    }
+
+    function getProtDirtyMap() {
+      if (!protSavedSnapshot) return { notify: false, spam: false, link: false, ads: false, badwords: false };
+      const cur = readCurrentProtState();
+      return {
+        notify: JSON.stringify(cur.notify) !== JSON.stringify(protSavedSnapshot.notify),
+        spam: JSON.stringify(cur.spam) !== JSON.stringify(protSavedSnapshot.spam),
+        link: JSON.stringify(cur.link) !== JSON.stringify(protSavedSnapshot.link),
+        ads: JSON.stringify(cur.ads) !== JSON.stringify(protSavedSnapshot.ads),
+        badwords: JSON.stringify(cur.badwords) !== JSON.stringify(protSavedSnapshot.badwords),
+      };
+    }
+
+    function setIconBtnDirty(id, isDirty) {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.classList.toggle("dirty", isDirty);
+      btn.innerHTML = isDirty ? '<i class="fas fa-save"></i>' : '<i class="fas fa-check"></i>';
+    }
+
+    function updateProtDirtyUI() {
+      const dirty = getProtDirtyMap();
+      setIconBtnDirty("saveNotifyOptBtn", dirty.notify);
+      setIconBtnDirty("saveSpamCfgBtn", dirty.spam);
+      setIconBtnDirty("saveAllowedDomainsBtn", dirty.link);
+      setIconBtnDirty("saveAdsCfgBtn", dirty.ads);
+      setIconBtnDirty("saveBadWordsBtn", dirty.badwords);
+      const count = Object.values(dirty).filter(Boolean).length;
+      document.getElementById("protDirtyCount").textContent = count;
+      document.getElementById("protectionStickyBar").classList.toggle("show", count > 0);
+    }
+
+    // Delegated Stepper (- / +) & change listener inside Protection tab
+    document.getElementById("tab-protection").addEventListener("click", (e) => {
+      const btn = e.target.closest(".stepper-btn");
+      if (!btn) return;
+      const target = document.getElementById(btn.dataset.target);
+      if (!target) return;
+      const step = Number(btn.dataset.step || 1);
+      const min = target.min !== "" ? Number(target.min) : 0;
+      const max = target.max !== "" ? Number(target.max) : 9999;
+      const next = Math.min(max, Math.max(min, Number(target.value || 0) + step));
+      target.value = next;
+      updateProtDirtyUI();
+    });
+
+    document.getElementById("tab-protection").addEventListener("input", (e) => {
+      if (e.target.matches(".stepper-val, input[type='checkbox']")) updateProtDirtyUI();
+    });
+    document.getElementById("tab-protection").addEventListener("change", (e) => {
+      if (e.target.matches(".stepper-val, input[type='checkbox']")) updateProtDirtyUI();
+    });
+
+    // Segmented Tabs filter
+    document.querySelectorAll("#protSegTabs .seg-tab").forEach((tabBtn) => {
+      tabBtn.onclick = () => {
+        document.querySelectorAll("#protSegTabs .seg-tab").forEach((b) => b.classList.remove("active"));
+        tabBtn.classList.add("active");
+        const filter = tabBtn.dataset.filter;
+        document.querySelectorAll("#tab-protection .prot-section").forEach((card) => {
+          card.style.display = filter === "all" || card.dataset.prot === filter ? "" : "none";
+        });
+      };
+    });
+
+    async function loadAllowedDomains() {
+      try {
+        const d = await apiFetch("/api/anti-settings");
+        if (!d.ok) return;
+        const loaded = {
+          notify: {
+            warnOnDelete: d.notifyOptions ? d.notifyOptions.warnOnDelete !== false : true,
+            notifyOnToggle: d.notifyOptions ? d.notifyOptions.notifyOnToggle !== false : true,
+          },
+          spam: {
+            maxMessages: d.antiSpam?.maxMessages ?? 3,
+            timeWindowSec: d.antiSpam?.timeWindowSec ?? 5,
+            repeatedThreshold: d.antiSpam?.repeatedThreshold ?? 3,
+            repeatedWindowSec: d.antiSpam?.repeatedWindowSec ?? 15,
+            maxWarnings: d.antiSpam?.maxWarnings ?? 3,
+            memoryMinutes: d.antiSpam?.memoryMinutes ?? 30,
+          },
+          link: {
+            domains: d.antiLink?.domains || [],
+            options: {
+              maxViolations: d.antiLink?.options?.maxViolations ?? 3,
+              memoryMinutes: d.antiLink?.options?.memoryMinutes ?? 30,
+              blockObfuscatedLink: d.antiLink?.options?.blockObfuscatedLink !== false,
+              blockInvalidQrLink: d.antiLink?.options?.blockInvalidQrLink !== false,
+              blockAllQrImage: d.antiLink?.options?.blockAllQrImage !== false,
+              blockImageWithInvalidLink: d.antiLink?.options?.blockImageWithInvalidLink !== false,
+            },
+          },
+          ads: {
+            keywords: d.antiAds?.keywords || [],
+            minKeywordHits: d.antiAds?.minKeywordHits ?? 2,
+            maxViolations: d.antiAds?.maxViolations ?? 3,
+            memoryMinutes: d.antiAds?.memoryMinutes ?? 30,
+            blockPhoneWithPromo: d.antiAds?.blockPhoneWithPromo !== false,
+            scanImageOcr: d.antiAds?.scanImageOcr !== false,
+          },
+          badwords: Array.isArray(d.badWords) ? d.badWords : [],
+        };
+        protSavedSnapshot = JSON.parse(JSON.stringify(loaded));
+        applyProtStateToDOM(loaded);
+      } catch {}
+    }
+
+    async function saveNotifySection(silent = false) {
+      const cur = readCurrentProtState().notify;
+      const d = await apiFetch("/api/anti-settings/notify", { method: "POST", body: JSON.stringify(cur) });
+      if (d.ok) {
+        if (protSavedSnapshot) protSavedSnapshot.notify = JSON.parse(JSON.stringify(cur));
+        updateProtDirtyUI();
+        if (!silent) toast(d.message);
+      } else if (!silent) toast("Lỗi: " + (d.error || "Không lưu được"));
+      return d.ok;
+    }
+
+    async function saveSpamSection(silent = false) {
+      const cur = readCurrentProtState().spam;
+      const d = await apiFetch("/api/anti-settings/spam", { method: "POST", body: JSON.stringify(cur) });
+      if (d.ok) {
+        if (protSavedSnapshot) protSavedSnapshot.spam = JSON.parse(JSON.stringify(cur));
+        updateProtDirtyUI();
+        if (!silent) toast(d.message);
+      } else if (!silent) toast("Lỗi: " + (d.error || "Không lưu được"));
+      return d.ok;
+    }
+
+    async function saveLinkSection(silent = false) {
+      const cur = readCurrentProtState().link;
+      const d = await apiFetch("/api/antilink/domains", { method: "POST", body: JSON.stringify(cur) });
+      if (d.ok) {
+        allowedDomainsTags.setTags(d.domains || cur.domains);
+        if (protSavedSnapshot) protSavedSnapshot.link = readCurrentProtState().link;
+        updateProtDirtyUI();
+        if (!silent) toast(d.message);
+      } else if (!silent) toast("Lỗi: " + (d.error || "Không lưu được"));
+      return d.ok;
+    }
+
+    async function saveAdsSection(silent = false) {
+      const cur = readCurrentProtState().ads;
+      const d = await apiFetch("/api/anti-settings/ads", { method: "POST", body: JSON.stringify(cur) });
+      if (d.ok) {
+        if (protSavedSnapshot) protSavedSnapshot.ads = JSON.parse(JSON.stringify(cur));
+        updateProtDirtyUI();
+        if (!silent) toast(d.message);
+      } else if (!silent) toast("Lỗi: " + (d.error || "Không lưu được"));
+      return d.ok;
+    }
+
+    async function saveBadWordsSection(silent = false) {
+      const words = readCurrentProtState().badwords;
+      const d = await apiFetch("/api/anti-settings/badwords", { method: "POST", body: JSON.stringify({ words }) });
+      if (d.ok) {
+        badWordsTags.setTags(d.badWords || words);
+        if (protSavedSnapshot) protSavedSnapshot.badwords = readCurrentProtState().badwords;
+        updateProtDirtyUI();
+        if (!silent) toast(d.message);
+      } else if (!silent) toast("Lỗi: " + (d.error || "Không lưu được"));
+      return d.ok;
+    }
+
+    document.getElementById("saveNotifyOptBtn").onclick = () => saveNotifySection(false);
+    document.getElementById("saveSpamCfgBtn").onclick = () => saveSpamSection(false);
+    document.getElementById("saveAllowedDomainsBtn").onclick = () => saveLinkSection(false);
+    document.getElementById("saveAdsCfgBtn").onclick = () => saveAdsSection(false);
+    document.getElementById("saveBadWordsBtn").onclick = () => saveBadWordsSection(false);
+
+    document.getElementById("protResetAllBtn").onclick = () => {
+      if (protSavedSnapshot) {
+        applyProtStateToDOM(JSON.parse(JSON.stringify(protSavedSnapshot)));
+        toast("Đã hoàn tác các thay đổi chưa lưu");
+      }
     };
 
-    document.getElementById("saveBadWordsBtn").onclick = async () => {
-      const raw = document.getElementById("badWordsInput").value || "";
-      const words = raw.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
-      const d = await apiFetch("/api/anti-settings/badwords", {
-        method: "POST",
-        body: JSON.stringify({ words }),
-      });
-      if (d.ok) {
-        document.getElementById("badWordsCount").textContent = d.badWords.length;
-        toast(d.message);
-      } else toast("Lỗi: " + (d.error || "Không lưu được"));
+    document.getElementById("protSaveAllBtn").onclick = async () => {
+      const dirty = getProtDirtyMap();
+      const btn = document.getElementById("protSaveAllBtn");
+      btn.disabled = true;
+      try {
+        if (dirty.notify) await saveNotifySection(true);
+        if (dirty.spam) await saveSpamSection(true);
+        if (dirty.link) await saveLinkSection(true);
+        if (dirty.ads) await saveAdsSection(true);
+        if (dirty.badwords) await saveBadWordsSection(true);
+        toast("Đã lưu toàn bộ cấu hình bảo vệ!");
+      } finally {
+        btn.disabled = false;
+      }
     };
 
     // Panel Settings
@@ -1910,15 +2611,67 @@
       git: "Cập nhật Code từ Git",
       settings: "Cài đặt IP, Port & Bảo mật Panel",
     };
+    function switchTab(tab) {
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+      const targetTab = document.getElementById("tab-" + tab);
+      if (targetTab) targetTab.classList.add("active");
+      document.getElementById("pageTitle").textContent = titles[tab] || "";
+    }
+
     document.querySelectorAll(".nav-btn").forEach((btn) => {
-      btn.onclick = () => {
-        document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
-        document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
-        btn.classList.add("active");
-        const tab = btn.dataset.tab;
-        document.getElementById("tab-" + tab).classList.add("active");
-        document.getElementById("pageTitle").textContent = titles[tab] || "";
-      };
+      btn.onclick = () => switchTab(btn.dataset.tab);
+    });
+
+    // Collapsible Sidebar
+    document.getElementById("toggleSidebarBtn").onclick = () => {
+      document.getElementById("appLayout").classList.toggle("collapsed");
+    };
+
+    // Command Palette (Ctrl + K)
+    const cmdModal = document.getElementById("cmdPaletteModal");
+    const cmdInput = document.getElementById("cmdPaletteInput");
+    const cmdList = document.getElementById("cmdPaletteList");
+
+    function renderCmdPalette() {
+      const q = (cmdInput.value || "").trim().toLowerCase();
+      const entries = Object.entries(titles).filter(
+        ([key, label]) => !q || label.toLowerCase().includes(q) || key.includes(q)
+      );
+      cmdList.innerHTML = entries
+        .map(([key, label]) => `<button type="button" class="cmd-item" data-jump="${key}">${escapeHtml(label)}</button>`)
+        .join("");
+    }
+
+    function openCmdPalette() {
+      cmdModal.classList.add("open");
+      cmdInput.value = "";
+      renderCmdPalette();
+      setTimeout(() => cmdInput.focus(), 20);
+    }
+
+    function closeCmdPalette() {
+      cmdModal.classList.remove("open");
+    }
+
+    document.getElementById("openCmdPaletteBtn").onclick = openCmdPalette;
+    cmdModal.addEventListener("click", (e) => {
+      if (e.target === cmdModal) closeCmdPalette();
+    });
+    cmdInput.addEventListener("input", renderCmdPalette);
+    cmdList.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-jump]");
+      if (!btn) return;
+      switchTab(btn.dataset.jump);
+      closeCmdPalette();
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        cmdModal.classList.contains("open") ? closeCmdPalette() : openCmdPalette();
+      } else if (e.key === "Escape" && cmdModal.classList.contains("open")) {
+        closeCmdPalette();
+      }
     });
 
     tryAutoLogin();
