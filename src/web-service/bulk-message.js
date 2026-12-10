@@ -5,7 +5,8 @@ import { readWebConfig } from "../utils/io-json.js";
 let bulkMessageInterval = null;
 
 export async function sendBulkMessage(api, socket, data) {
-  const { content, interval, filePaths } = data;
+  const { content, filePaths } = data;
+  const interval = Math.max(10000, Number(data?.interval) || 60000);
   console.log("Nhận yêu cầu startBulkMessage:", content, interval);
   const bulkMessageContent = content;
   const bulkImageUrls = filePaths;
