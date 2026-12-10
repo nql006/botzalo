@@ -406,6 +406,10 @@
     .sec-title { font-size: 12px; color: var(--muted); margin: 12px 0 6px; font-weight: 600; }
     .pill-toggle { display: inline-flex; align-items: center; gap: 6px; }
     .pill-toggle i { font-size: 11px; }
+    .mini-btn { border: none; cursor: pointer; font-family: inherit; transition: background-color .2s ease-out, color .2s ease-out; }
+    .mini-btn:hover { background: var(--panel-2); color: #fff; }
+    .mini-btn.on:hover { background: rgba(16,185,129,.28); color: #6ee7b7; }
+    .mini-btn i { font-size: 11px; }
 
     /* Empty & skeleton states */
     .empty-state {
@@ -1455,11 +1459,11 @@
         if (msgMode === "friends") renderTargets();
       });
       socket.on("statusUpdated", ({ groupId, command, isActive }) => {
-        const g = allGroups.find((x) => x.groupId === groupId);
+        const g = allGroups.find((x) => String(x.groupId) === String(groupId));
         if (g) {
           g.settings = g.settings || {};
           g.settings[command] = isActive;
-          renderGroups();
+          refreshGroupCard(groupId);
         }
         toast(`Đã ${isActive ? "BẬT" : "TẮT"} ${command}`);
       });
@@ -1562,38 +1566,61 @@
         wrap.innerHTML = `<div class="empty-state"><i class="fas fa-search" aria-hidden="true"></i>${allGroups.length ? "Không có nhóm nào khớp từ khóa. Thử tìm theo tên khác hoặc ID nhóm." : "Chưa tải được danh sách nhóm. Bấm <strong>Tải lại</strong> để thử lại."}</div>`;
         return;
       }
+      wrap.innerHTML = filtered.map((g) => groupCardHtml(g, openGroupIds.has(String(g.groupId)))).join("");
+    }
+
+    function groupSummaryHtml() {
+      const botOnCount = allGroups.filter((g) => g.settings?.activeBot === true).length;
+      const taskCount = allGroups.filter((g) => g.settings?.sendTask === true).length;
+      return { botOnCount, taskCount };
+    }
+
+    // Render 1 thẻ nhóm. Có thể thay riêng từng thẻ khi bật/tắt để không làm sập/nhảy danh sách.
+    function groupCardHtml(g, isOpen) {
       const totalFeatures = GROUP_FEATURE_SECTIONS.reduce((n, sec) => n + sec.items.length, 0);
-      wrap.innerHTML = filtered.map((g) => {
-        const s = g.settings || {};
-        let onCount = 0;
-        const sectionsHtml = GROUP_FEATURE_SECTIONS.map((sec) => {
-          const toggles = sec.items.map((f) => {
-            const on = s[f.key] === true;
-            if (on) onCount++;
-            return `<button type="button" class="pill-toggle ${on ? "on" : ""}" aria-pressed="${on}" onclick="toggleGroupFeature('${g.groupId}', '${f.key}', ${!on}, ${Boolean(f.special)})"><i class="fas ${on ? "fa-check" : "fa-circle"}" aria-hidden="true"></i>${f.label}</button>`;
-          }).join("");
-          return `<div class="sec-title">${sec.title}</div><div class="switches">${toggles}</div>`;
+      const s = g.settings || {};
+      let onCount = 0;
+      const sectionsHtml = GROUP_FEATURE_SECTIONS.map((sec) => {
+        const toggles = sec.items.map((f) => {
+          const on = s[f.key] === true;
+          if (on) onCount++;
+          return `<button type="button" class="pill-toggle ${on ? "on" : ""}" aria-pressed="${on}" onclick="toggleGroupFeature('${g.groupId}', '${f.key}', ${!on}, ${Boolean(f.special)})"><i class="fas ${on ? "fa-check" : "fa-circle"}" aria-hidden="true"></i>${f.label}</button>`;
         }).join("");
-        const botOn = s.activeBot === true;
-        return `
-          <details class="group-card" data-gid="${g.groupId}" ${openGroupIds.has(String(g.groupId)) ? "open" : ""}>
-            <summary>
-              <div class="group-title">
-                <img src="${g.avt || ""}" alt="" onerror="this.style.visibility='hidden'" />
-                <div>
-                  <div>${escapeHtml(g.name || "Không tên")}</div>
-                  <div style="font-size:12px;color:var(--muted)">${g.totalMember || 0} thành viên • ID ${g.groupId}</div>
-                </div>
-              </div>
-              <div class="group-badges">
-                <span class="mini-status ${botOn ? "on" : ""}">${botOn ? "Bot bật" : "Bot tắt"}</span>
-                <span class="mini-status">${onCount}/${totalFeatures} tính năng</span>
-                <i class="fas fa-chevron-right chev" aria-hidden="true"></i>
-              </div>
-            </summary>
-            ${sectionsHtml}
-          </details>`;
+        return `<div class="sec-title">${sec.title}</div><div class="switches">${toggles}</div>`;
       }).join("");
+      const botOn = s.activeBot === true;
+      return `
+        <details class="group-card" data-gid="${g.groupId}" ${isOpen ? "open" : ""}>
+          <summary>
+            <div class="group-title">
+              <img src="${g.avt || ""}" alt="" onerror="this.style.visibility='hidden'" />
+              <div>
+                <div>${escapeHtml(g.name || "Không tên")}</div>
+                <div style="font-size:12px;color:var(--muted)">${g.totalMember || 0} thành viên • ID ${g.groupId}</div>
+              </div>
+            </div>
+            <div class="group-badges">
+              <button type="button" class="mini-status mini-btn ${botOn ? "on" : ""}" title="Bấm để ${botOn ? "tắt" : "bật"} Bot (nhận lệnh) cho nhóm này" aria-pressed="${botOn}" onclick="event.preventDefault();event.stopPropagation();toggleGroupFeature('${g.groupId}','activeBot',${!botOn},true)"><i class="fas fa-power-off" aria-hidden="true"></i>${botOn ? "Bot bật" : "Bot tắt"}</button>
+              <span class="mini-status">${onCount}/${totalFeatures} tính năng</span>
+              <i class="fas fa-chevron-right chev" aria-hidden="true"></i>
+            </div>
+          </summary>
+          ${sectionsHtml}
+        </details>`;
+    }
+
+    // Cập nhật tại chỗ 1 thẻ nhóm, giữ nguyên trạng thái mở/đóng và vị trí cuộn
+    function refreshGroupCard(groupId) {
+      const g = allGroups.find((x) => String(x.groupId) === String(groupId));
+      const el = document.querySelector(`#groupList details.group-card[data-gid="${groupId}"]`);
+      if (!g || !el) return renderGroups();
+      const wasOpen = el.open;
+      const tpl = document.createElement("template");
+      tpl.innerHTML = groupCardHtml(g, wasOpen).trim();
+      el.replaceWith(tpl.content.firstElementChild);
+      const { botOnCount, taskCount } = groupSummaryHtml();
+      const bars = document.querySelectorAll("#groupSummary strong");
+      if (bars.length >= 3) { bars[1].textContent = botOnCount; bars[2].textContent = taskCount; }
     }
 
     // Giữ trạng thái mở/đóng của từng nhóm khi danh sách render lại (ví dụ sau khi bật/tắt tính năng)
