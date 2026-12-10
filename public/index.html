@@ -363,7 +363,65 @@
     #toast {
       position: fixed; bottom: 20px; right: 20px; background: var(--panel-2); color: var(--text);
       padding: 12px 16px; border-radius: 11px; box-shadow: 0 12px 30px rgba(0,0,0,.5);
-      display: none; z-index: 10000; font-size: 13px; font-weight: 500;
+      display: none; z-index: 10000; font-size: 14px; font-weight: 500;
+    }
+
+    /* ===== UX / A11Y layer ===== */
+    .skip-link {
+      position: fixed; left: 12px; top: -60px; z-index: 20000; background: var(--primary); color: #fff;
+      padding: 10px 16px; border-radius: 10px; font-weight: 600; font-size: 14px; text-decoration: none;
+      transition: top .2s ease-out;
+    }
+    .skip-link:focus { top: 12px; }
+    :focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+    .input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; }
+    .switch-wrap input:focus-visible + .switch-slider { outline: 2px solid #60a5fa; outline-offset: 2px; }
+    .nav-btn:focus-visible, .pill-toggle:focus-visible, .stepper-btn:focus-visible { outline-offset: -2px; }
+
+    #toast .toast-inner { display: flex; align-items: flex-start; gap: 10px; max-width: 380px; line-height: 1.45; }
+    #toast.ok .toast-inner i { color: #34d399; }
+    #toast.err .toast-inner i { color: #fb7185; }
+    #toast.err { box-shadow: 0 12px 30px rgba(0,0,0,.5), inset 3px 0 0 #f43f5e; }
+    #toast.ok { box-shadow: 0 12px 30px rgba(0,0,0,.5), inset 3px 0 0 #10b981; }
+
+    /* Group cards: progressive disclosure */
+    .group-summary-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px;
+      font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .group-summary-bar strong { color: var(--text); font-weight: 600; }
+    details.group-card > summary {
+      list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; border-radius: 10px;
+    }
+    details.group-card > summary::-webkit-details-marker { display: none; }
+    details.group-card .chev { transition: transform .2s ease-out; color: var(--muted); }
+    details.group-card[open] .chev { transform: rotate(90deg); }
+    .group-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .mini-status {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 3px 9px;
+      border-radius: 999px; background: var(--panel); color: var(--muted); font-weight: 500;
+    }
+    .mini-status.on { background: rgba(16,185,129,.16); color: #34d399; }
+    .sec-title { font-size: 12px; color: var(--muted); margin: 12px 0 6px; font-weight: 600; }
+    .pill-toggle { display: inline-flex; align-items: center; gap: 6px; }
+    .pill-toggle i { font-size: 11px; }
+
+    /* Empty & skeleton states */
+    .empty-state {
+      text-align: center; padding: 34px 16px; color: var(--muted); font-size: 14px; line-height: 1.6;
+    }
+    .empty-state i { font-size: 26px; display: block; margin-bottom: 10px; opacity: .6; }
+    .skeleton {
+      height: 64px; border-radius: 12px; margin-bottom: 10px;
+      background: linear-gradient(90deg, var(--well) 25%, var(--panel-2) 50%, var(--well) 75%);
+      background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    @media (pointer: coarse) {
+      .btn, .nav-btn, .pill-toggle, .seg-tab, .cmd-item, .collapse-btn { min-height: 44px; }
+      .stepper-btn { width: 36px; height: 36px; }
     }
 
     @media (max-width: 1050px) {
@@ -385,6 +443,7 @@
   </style>
 </head>
 <body>
+  <a href="#mainContent" class="skip-link">Bỏ qua menu, tới nội dung chính</a>
   <!-- LOGIN -->
   <div id="loginScreen">
     <div class="login-card">
@@ -406,7 +465,7 @@
   <!-- APP -->
   <div id="app">
     <div class="layout" id="appLayout">
-      <aside class="sidebar">
+      <aside class="sidebar" aria-label="Điều hướng chính">
         <div class="brand">
           <div class="brand-left">
             <div class="brand-icon"><i class="fas fa-robot"></i></div>
@@ -415,7 +474,7 @@
               <span>Control Panel Pro</span>
             </div>
           </div>
-          <button id="toggleSidebarBtn" class="collapse-btn" title="Thu gọn / Mở rộng menu">
+          <button id="toggleSidebarBtn" class="collapse-btn" type="button" title="Thu gọn / Mở rộng menu" aria-label="Thu gọn hoặc mở rộng menu">
             <i class="fas fa-bars"></i>
           </button>
         </div>
@@ -436,7 +495,7 @@
         </div>
       </aside>
 
-      <main class="main">
+      <main class="main" id="mainContent" tabindex="-1">
         <div class="topbar">
           <h2 id="pageTitle">Tổng quan hệ thống</h2>
           <button id="openCmdPaletteBtn" class="cmd-trigger" type="button">
@@ -551,7 +610,8 @@
             <div style="font-size:12px;color:var(--muted);margin-bottom:12px">
               Mẹo: Để chỉnh chi tiết quy tắc (số tin chống spam, tên miền chống link, từ khóa quảng cáo, từ cấm), mở tab <strong>Cấu hình Bảo Vệ</strong> bên trái.
             </div>
-            <div id="groupList" class="group-list">Đang tải danh sách nhóm...</div>
+            <div id="groupSummary" class="group-summary-bar" aria-live="polite"></div>
+            <div id="groupList" class="group-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
           </div>
         </section>
 
@@ -1229,18 +1289,18 @@
 
   <!-- Command Palette Modal -->
   <div id="cmdPaletteModal">
-    <div class="cmd-dialog">
+    <div class="cmd-dialog" role="dialog" aria-modal="true" aria-label="Tìm nhanh và chuyển mục">
       <input id="cmdPaletteInput" class="input" placeholder="Gõ để chuyển nhanh (VD: Bảo vệ, Nhóm, Hộp thư, Git...)" />
       <div id="cmdPaletteList" class="cmd-results"></div>
     </div>
   </div>
 
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <script>
     const GROUP_FEATURE_SECTIONS = [
       {
-        title: "🤖 Bot & AI",
+        title: "Bot và AI",
         items: [
           { key: "activeBot", label: "Bật Bot (Lệnh)", special: true },
           { key: "aiReply", label: "Bot AI Trả Lời (@tag)" },
@@ -1250,7 +1310,7 @@
         ],
       },
       {
-        title: "🛡️ Bảo vệ nhóm",
+        title: "Bảo vệ nhóm",
         items: [
           { key: "antiSpam", label: "Chống Spam" },
           { key: "removeLinks", label: "Chống Link" },
@@ -1262,7 +1322,7 @@
         ],
       },
       {
-        title: "👋 Chào mừng & Quản trị",
+        title: "Chào mừng và quản trị",
         items: [
           { key: "welcomeGroup", label: "Chào Mừng" },
           { key: "welcomeImage", label: "Ảnh Chào Mừng" },
@@ -1284,12 +1344,16 @@
     const selectedGroups = new Set();
     const selectedFriends = new Set();
 
-    function toast(msg) {
+    // Toast có icon + màu theo trạng thái (không chỉ dựa vào màu). Tự nhận lỗi nếu ok không được truyền.
+    function toast(msg, ok) {
       const el = document.getElementById("toast");
-      el.textContent = msg;
+      const isErr = ok === false || (ok === undefined && /^(lỗi|loi|không|chưa|thất bại|vui lòng)/i.test(String(msg).trim()));
+      el.className = isErr ? "err" : "ok";
+      el.setAttribute("role", isErr ? "alert" : "status");
+      el.innerHTML = `<div class="toast-inner"><i class="fas ${isErr ? "fa-exclamation-circle" : "fa-check-circle"}" aria-hidden="true"></i><span>${escapeHtml(msg)}</span></div>`;
       el.style.display = "block";
       clearTimeout(el._t);
-      el._t = setTimeout(() => (el.style.display = "none"), 3200);
+      el._t = setTimeout(() => (el.style.display = "none"), isErr ? 6000 : 3500);
     }
 
     async function apiFetch(url, options = {}) {
@@ -1490,34 +1554,56 @@
       const filtered = allGroups.filter(
         (g) => (g.name || "").toLowerCase().includes(q) || String(g.groupId || "").includes(q)
       );
+      const summaryEl = document.getElementById("groupSummary");
+      const botOnCount = allGroups.filter((g) => g.settings?.activeBot === true).length;
+      const taskCount = allGroups.filter((g) => g.settings?.sendTask === true).length;
+      summaryEl.innerHTML = `<span>Hiển thị <strong>${filtered.length}</strong>/${allGroups.length} nhóm</span><span><strong>${botOnCount}</strong> nhóm đang bật Bot</span><span><strong>${taskCount}</strong> nhóm bật Tự Gửi Tin</span>`;
       if (!filtered.length) {
-        wrap.innerHTML = `<div style="color:var(--muted);font-size:13px">Không tìm thấy nhóm nào.</div>`;
+        wrap.innerHTML = `<div class="empty-state"><i class="fas fa-search" aria-hidden="true"></i>${allGroups.length ? "Không có nhóm nào khớp từ khóa. Thử tìm theo tên khác hoặc ID nhóm." : "Chưa tải được danh sách nhóm. Bấm <strong>Tải lại</strong> để thử lại."}</div>`;
         return;
       }
+      const totalFeatures = GROUP_FEATURE_SECTIONS.reduce((n, sec) => n + sec.items.length, 0);
       wrap.innerHTML = filtered.map((g) => {
         const s = g.settings || {};
+        let onCount = 0;
         const sectionsHtml = GROUP_FEATURE_SECTIONS.map((sec) => {
           const toggles = sec.items.map((f) => {
             const on = s[f.key] === true;
-            return `<button class="pill-toggle ${on ? "on" : ""}" onclick="toggleGroupFeature('${g.groupId}', '${f.key}', ${!on}, ${Boolean(f.special)})">${f.label}: ${on ? "ON" : "OFF"}</button>`;
+            if (on) onCount++;
+            return `<button type="button" class="pill-toggle ${on ? "on" : ""}" aria-pressed="${on}" onclick="toggleGroupFeature('${g.groupId}', '${f.key}', ${!on}, ${Boolean(f.special)})"><i class="fas ${on ? "fa-check" : "fa-circle"}" aria-hidden="true"></i>${f.label}</button>`;
           }).join("");
-          return `<div style="margin-top:8px"><div style="font-size:11px;color:var(--muted);margin-bottom:5px;font-weight:600">${sec.title}</div><div class="switches">${toggles}</div></div>`;
+          return `<div class="sec-title">${sec.title}</div><div class="switches">${toggles}</div>`;
         }).join("");
+        const botOn = s.activeBot === true;
         return `
-          <div class="group-card">
-            <div class="group-head">
+          <details class="group-card" data-gid="${g.groupId}" ${openGroupIds.has(String(g.groupId)) ? "open" : ""}>
+            <summary>
               <div class="group-title">
-                <img src="${g.avt || ""}" onerror="this.style.visibility='hidden'" />
+                <img src="${g.avt || ""}" alt="" onerror="this.style.visibility='hidden'" />
                 <div>
                   <div>${escapeHtml(g.name || "Không tên")}</div>
-                  <div style="font-size:11px;color:var(--muted)">ID: ${g.groupId} • ${g.totalMember || 0} thành viên</div>
+                  <div style="font-size:12px;color:var(--muted)">${g.totalMember || 0} thành viên • ID ${g.groupId}</div>
                 </div>
               </div>
-            </div>
+              <div class="group-badges">
+                <span class="mini-status ${botOn ? "on" : ""}">${botOn ? "Bot bật" : "Bot tắt"}</span>
+                <span class="mini-status">${onCount}/${totalFeatures} tính năng</span>
+                <i class="fas fa-chevron-right chev" aria-hidden="true"></i>
+              </div>
+            </summary>
             ${sectionsHtml}
-          </div>`;
+          </details>`;
       }).join("");
     }
+
+    // Giữ trạng thái mở/đóng của từng nhóm khi danh sách render lại (ví dụ sau khi bật/tắt tính năng)
+    const openGroupIds = new Set();
+    document.getElementById("groupList").addEventListener("toggle", (e) => {
+      const d = e.target;
+      if (!d.matches || !d.matches("details.group-card")) return;
+      const id = String(d.dataset.gid);
+      if (d.open) openGroupIds.add(id); else openGroupIds.delete(id);
+    }, true);
 
     window.toggleGroupFeature = (groupId, command, isActive, isSpecial) => {
       const g = allGroups.find((x) => x.groupId === groupId);
@@ -2177,7 +2263,10 @@
       const btn = document.getElementById(id);
       if (!btn) return;
       btn.classList.toggle("dirty", isDirty);
-      btn.innerHTML = isDirty ? '<i class="fas fa-save"></i>' : '<i class="fas fa-check"></i>';
+      btn.innerHTML = isDirty ? '<i class="fas fa-save" aria-hidden="true"></i>' : '<i class="fas fa-check" aria-hidden="true"></i>';
+      const base = (btn.getAttribute("title") || "Lưu").replace(/ —.*$/, "");
+      btn.setAttribute("title", base);
+      btn.setAttribute("aria-label", isDirty ? `${base} (có thay đổi chưa lưu)` : `${base} (đã đồng bộ)`);
     }
 
     function updateProtDirtyUI() {
@@ -2626,7 +2715,12 @@
       settings: "Cài đặt IP, Port & Bảo mật Panel",
     };
     function switchTab(tab) {
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      try { localStorage.setItem("zalo_panel_tab", tab); } catch {}
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        const active = b.dataset.tab === tab;
+        b.classList.toggle("active", active);
+        if (active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+      });
       document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
       const targetTab = document.getElementById("tab-" + tab);
       if (targetTab) targetTab.classList.add("active");
@@ -2657,7 +2751,9 @@
         .join("");
     }
 
+    let cmdLastFocus = null;
     function openCmdPalette() {
+      cmdLastFocus = document.activeElement;
       cmdModal.classList.add("open");
       cmdInput.value = "";
       renderCmdPalette();
@@ -2666,7 +2762,19 @@
 
     function closeCmdPalette() {
       cmdModal.classList.remove("open");
+      if (cmdLastFocus && cmdLastFocus.focus) cmdLastFocus.focus();
     }
+
+    // Focus trap trong Command Palette (Tab quay vòng bên trong dialog)
+    cmdModal.addEventListener("keydown", (e) => {
+      if (e.key !== "Tab") return;
+      const focusables = [...cmdModal.querySelectorAll("input, button")].filter((el) => !el.disabled);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
 
     document.getElementById("openCmdPaletteBtn").onclick = openCmdPalette;
     cmdModal.addEventListener("click", (e) => {
@@ -2687,6 +2795,22 @@
         closeCmdPalette();
       }
     });
+
+    // Cảnh báo khi đóng/tải lại trang mà cấu hình bảo vệ chưa lưu
+    window.addEventListener("beforeunload", (e) => {
+      try {
+        if (Object.values(getProtDirtyMap()).some(Boolean)) {
+          e.preventDefault();
+          e.returnValue = "";
+        }
+      } catch {}
+    });
+
+    // Nhớ tab đang mở lần trước
+    try {
+      const savedTab = localStorage.getItem("zalo_panel_tab");
+      if (savedTab && titles[savedTab] && document.getElementById("tab-" + savedTab)) switchTab(savedTab);
+    } catch {}
 
     tryAutoLogin();
   </script>

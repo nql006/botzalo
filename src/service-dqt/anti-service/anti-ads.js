@@ -236,7 +236,7 @@ export async function antiAds(api, message, isAdminBox, groupSettings, botIsAdmi
       if (getNotifyOptions().warnOnDelete) {
         await api.sendMessage(
           {
-            msg: `🚫 Thành viên [ ${senderName} ] đã bị chặn khỏi nhóm vì gửi ${detection.reason} quá ${cfg.maxViolations} lần trong ${cfg.memoryMinutes} phút!`,
+            msg: `🚫 Thành viên [ ${senderName} ] đã bị chặn khỏi nhóm vì gửi ${detection.reason}!`,
             ttl: 60000,
           },
           threadId,
@@ -253,7 +253,7 @@ export async function antiAds(api, message, isAdminBox, groupSettings, botIsAdmi
     const prefixText = "⚠️ Cảnh cáo ";
     await api.sendMessage(
       {
-        msg: `${prefixText}${senderName} (lần ${rec.count}/${cfg.maxViolations})!\nNhóm cấm gửi ${detection.reason}. Vi phạm ${cfg.maxViolations} lần trong ${cfg.memoryMinutes} phút sẽ bị chặn khỏi nhóm!`,
+        msg: `${prefixText}${senderName}!\nNhóm cấm gửi ${detection.reason}. Tái phạm sẽ bị chặn khỏi nhóm!`,
         mentions: [MessageMention(senderId, senderName.length, prefixText.length)],
         ttl: 60000,
       },

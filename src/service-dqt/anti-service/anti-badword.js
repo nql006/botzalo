@@ -335,8 +335,7 @@ export async function antiBadWord(
           checkBadWordsResult.word
         );
 
-        let warningMsg = `${senderName} -> Tin nhắn bị xóa vì chứa từ ngữ bị cấm: "${checkBadWordsResult.word}"\n`;
-        warningMsg += `Cảnh cáo lần ${violation.count}/3`;
+        let warningMsg = `⚠️ Cảnh cáo ${senderName}! Tin nhắn đã bị xóa vì chứa từ ngữ bị cấm trong nhóm.`;
 
         if (violation.count >= 3) {
           await extendMuteDuration(
@@ -359,7 +358,7 @@ export async function antiBadWord(
             });
           }
 
-          warningMsg += "\n⚠️ Vi phạm 3 lần, bạn bị cấm chat trong 15 phút!";
+          warningMsg += "\n🚫 Tái phạm nhiều lần, bạn đã bị cấm chat tạm thời!";
         }
 
         await api.sendMessage(

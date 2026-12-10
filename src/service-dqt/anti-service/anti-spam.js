@@ -377,9 +377,9 @@ async function handleWarning(
   if (warning.count < maxWarnings) {
     if (shouldWarn) {
       const prefixText = "⚠️ Cảnh cáo ";
-      let caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nChậm cái tay lại bạn êy, đừng spam tin nhắn!`;
+      let caption = `${prefixText}${safeName}!\nChậm cái tay lại bạn êy, đừng spam tin nhắn! Tái phạm sẽ bị chặn khỏi nhóm!`;
       if (warning.count === maxWarnings - 1) {
-        caption = `${prefixText}${safeName} (lần ${warning.count}/${maxWarnings})!\nNhắn chậm lại, thêm 1 lần nữa trong ${cfg.memoryMinutes} phút sẽ bị chặn khỏi nhóm!`;
+        caption = `${prefixText}${safeName}!\nVui lòng nhắn chậm lại, tái phạm sẽ bị chặn khỏi nhóm!`;
       }
       if (!botIsAdminBox) {
         caption += "\n(Lưu ý: Hãy cấp quyền Phó nhóm cho Bot để Bot có thể xóa tin & chặn spam)";
@@ -401,7 +401,7 @@ async function handleWarning(
       if (shouldWarn) {
         await api.sendMessage(
           {
-            msg: `🚫 ${safeName} đã vi phạm spam ${maxWarnings}/${maxWarnings} lần! (Bot cần quyền Phó nhóm để tự động chặn thành viên này)`,
+            msg: `🚫 ${safeName} đã vi phạm spam nhiều lần! (Bot cần quyền Phó nhóm để tự động chặn thành viên này)`,
             ttl: 15000,
           },
           threadId,

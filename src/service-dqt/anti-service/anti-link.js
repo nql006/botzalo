@@ -460,9 +460,10 @@ async function blockUser(api, message, threadId, senderId, senderName) {
 
 async function sendWarningMessage(api, message, senderId, senderName, count, maxViolations = 3, memoryMinutes = 30) {
   try {
-    let caption = `⚠️ Cảnh cáo ${senderName} (lần ${count}/${maxViolations})!\nNhóm cấm gửi link không hợp lệ. Vi phạm ${maxViolations} lần trong ${memoryMinutes} phút sẽ bị chặn!`;
+    // Không tiết lộ số lần / thời gian ghi nhớ để người vi phạm không lách được ngưỡng
+    let caption = `⚠️ Cảnh cáo ${senderName}!\nNhóm cấm gửi link hoặc mã QR không hợp lệ. Tái phạm sẽ bị chặn khỏi nhóm!`;
     if (count >= maxViolations - 1) {
-      caption = `⚠️ Cảnh cáo cuối ${senderName} (lần ${count}/${maxViolations})!\nThêm 1 lần gửi link nữa trong vòng ${memoryMinutes} phút sẽ bị chặn khỏi nhóm!`;
+      caption = `⚠️ Cảnh cáo ${senderName}!\nVui lòng dừng gửi link không hợp lệ ngay, tái phạm sẽ bị chặn khỏi nhóm!`;
     }
     await api.sendMessage(
       {
