@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import sharp from "sharp";
 import { getGlobalPrefix } from "../../service.js";
 import { getContent } from "../../../utils/format-util.js";
 import {
@@ -285,4 +286,88 @@ export async function viewChatHistory(api, message) {
     .join("\n\n");
 
   await sendMessageComplete(api, message, `Lịch sử trò chuyện của bạn:\n\n${history}`, false);
+}
+
+/**
+ * Phan loai anh quang cao / banner dich vu / seeding bang Gemini Vision.
+ * Tra ve { isAd: boolean, confidence: number, reason: string } hoac null neu chua co Gemini Key.
+ */
+export async function analyzeAdImageWithGemini(imageBuffer, captionText = "") {
+  const apiKey = loadGeminiApiKey();
+  if (!apiKey || !imageBuffer) return null;
+
+  let jpegBase64 = "";
+  try {
+    const resized = await sharp(imageBuffer)
+      .resize({ width: 768, height: 768, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 75 })
+      .toBuffer();
+    jpegBase64 = resized.toString("base64");
+  } catch {
+    jpegBase64 = Buffer.from(imageBuffer).toString("base64");
+  }
+
+  const prompt =
+    `Bạn là hệ thống kiểm duyệt nhóm Zalo. Hãy phân tích ảnh đính kèm${captionText ? ` (kèm caption: "${captionText.slice(0, 300)}")` : ""} ` +
+    `xem đây có phải là ẢNH QUẢNG CÁO / BANNER DỊCH VỤ / RAO BÁN / SEEDING hay không.\n` +
+    `Các dấu hiệu LÀ quảng cáo (isAd=true): poster/menu dịch vụ MXH (TikTok/Facebook/Zalo/Instagram/Locket/tăng follow/fix live/mua bán kênh/via/acc), ` +
+    `bảng giá dịch vụ, tuyển CTV/việc làm online, cá cược/tài xỉu/nhà cái/vay tiền, ảnh quảng cáo sản phẩm kèm SĐT Zalo/Telegram/Facebook kêu gọi inbox mua hàng.\n` +
+    `KHÔNG phải quảng cáo (isAd=false): ảnh chụp đời thường, ảnh selfie, đồ ăn, phong cảnh, meme, ảnh game bình thường, ảnh chụp màn hình chat bình thường không bán hàng.\n` +
+    `CHỈ trả về đúng 1 JSON hợp lệ (không markdown): {"isAd": true/false, "confidence": 0-100, "reason": "mô tả rất ngắn dưới 10 từ tiếng Việt"}`;
+
+  const discovered = await discoverAvailableModels(apiKey);
+  const candidates = activeModel
+    ? [activeModel, ...discovered.filter((m) => m !== activeModel)]
+    : discovered;
+
+  for (const modelName of candidates.slice(0, 3)) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  { text: prompt },
+                  { inline_data: { mime_type: "image/jpeg", data: jpegBase64 } },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 150,
+            },
+          }),
+        }
+      );
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) continue;
+
+      const rawText =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((p) => p.text || "")
+          .join("")
+          .trim() || "";
+      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) continue;
+
+      const parsed = JSON.parse(jsonMatch[0]);
+      activeModel = modelName;
+      return {
+        isAd: Boolean(parsed.isAd),
+        confidence: Number(parsed.confidence) || 0,
+        reason: String(parsed.reason || "ảnh banner quảng cáo").trim(),
+      };
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
 }

@@ -11,6 +11,7 @@ import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
 import { scanQRCode } from "../utilities/qr-scan.js";
 import { imageBufferCache } from "../../utils/image-buffer-cache.js";
 import { createWorker } from "tesseract.js";
+import sharp from "sharp";
 
 const DEFAULT_ALLOWED_DOMAINS = ["drive.google.com", "mediafire.com"];
 const DEFAULT_ANTILINK_OPTIONS = {
@@ -33,11 +34,41 @@ async function getOcrWorker() {
   return ocrWorkerPromise;
 }
 
+async function preprocessForOcr(buffer) {
+  try {
+    const img = sharp(buffer);
+    const meta = await img.metadata();
+    const stats = await img.stats();
+    const avgBrightness =
+      stats.channels && stats.channels.length
+        ? stats.channels.slice(0, 3).reduce((s, c) => s + (c.mean || 0), 0) / Math.min(3, stats.channels.length)
+        : 128;
+
+    let pipeline = sharp(buffer);
+    // Phong to anh nho hoac thu gon anh qua lon de chu OCR sac net hon
+    if (meta.width && meta.width < 900) {
+      pipeline = pipeline.resize({ width: Math.min(1400, meta.width * 2), kernel: sharp.kernel.lanczos3 });
+    } else if (meta.width && meta.width > 1600) {
+      pipeline = pipeline.resize({ width: 1600 });
+    }
+
+    pipeline = pipeline.grayscale().normalize();
+    // Neu la poster/banner nen toi (chu trang/neon) -> dao mau thanh chu den tren nen trang cho Tesseract doc chinh xac
+    if (avgBrightness < 128) {
+      pipeline = pipeline.negate({ alpha: false });
+    }
+    return await pipeline.sharpen().png().toBuffer();
+  } catch {
+    return buffer;
+  }
+}
+
 export async function extractTextFromImage(imageUrl) {
   try {
     const buffer = await imageBufferCache.getBuffer(imageUrl);
+    const processed = await preprocessForOcr(buffer);
     const worker = await getOcrWorker();
-    const { data } = await worker.recognize(buffer);
+    const { data } = await worker.recognize(processed);
     return String(data?.text || "");
   } catch (err) {
     console.error("Lỗi OCR ảnh Anti-Link:", err.message);

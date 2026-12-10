@@ -863,10 +863,21 @@
                 </label>
                 <label class="toggle-row">
                   <span class="toggle-text">
-                    <strong>Quét ảnh banner quảng cáo (OCR)</strong>
+                    <strong>Quét chữ trong ảnh banner (OCR nâng cao)</strong>
+                    <span>Tự động đảo màu ảnh nền tối/neon để đọc chữ tốt hơn</span>
                   </span>
                   <span class="switch-wrap tone-rose">
                     <input type="checkbox" id="adsScanOcr" checked />
+                    <span class="switch-slider"></span>
+                  </span>
+                </label>
+                <label class="toggle-row">
+                  <span class="toggle-text">
+                    <strong>Nhận diện ảnh quảng cáo bằng AI (Gemini Vision)</strong>
+                    <span>Phân tích trực tiếp poster dịch vụ, bảng giá, menu seeding</span>
+                  </span>
+                  <span class="switch-wrap tone-emerald">
+                    <input type="checkbox" id="adsScanAi" checked />
                     <span class="switch-slider"></span>
                   </span>
                 </label>
@@ -2116,6 +2127,7 @@
           memoryMinutes: Number(document.getElementById("adsMemMin").value),
           blockPhoneWithPromo: document.getElementById("adsBlockPhone").checked,
           scanImageOcr: document.getElementById("adsScanOcr").checked,
+          scanImageAi: document.getElementById("adsScanAi").checked,
         },
         badwords: badWordsTags.getTags(),
       };
@@ -2144,6 +2156,7 @@
       document.getElementById("adsMemMin").value = st.ads.memoryMinutes;
       document.getElementById("adsBlockPhone").checked = st.ads.blockPhoneWithPromo;
       document.getElementById("adsScanOcr").checked = st.ads.scanImageOcr;
+      document.getElementById("adsScanAi").checked = st.ads.scanImageAi !== false;
       badWordsTags.setTags(st.badwords);
       updateProtDirtyUI();
     }
@@ -2247,6 +2260,7 @@
             memoryMinutes: d.antiAds?.memoryMinutes ?? 30,
             blockPhoneWithPromo: d.antiAds?.blockPhoneWithPromo !== false,
             scanImageOcr: d.antiAds?.scanImageOcr !== false,
+            scanImageAi: d.antiAds?.scanImageAi !== false,
           },
           badwords: Array.isArray(d.badWords) ? d.badWords : [],
         };

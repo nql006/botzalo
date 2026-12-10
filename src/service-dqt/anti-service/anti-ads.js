@@ -7,6 +7,8 @@ import { clearImagePath } from "../../utils/canvas/index.js";
 import { isInWhiteList } from "./white-list.js";
 import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
 import { extractTextFromImage } from "./anti-link.js";
+import { imageBufferCache } from "../../utils/image-buffer-cache.js";
+import { analyzeAdImageWithGemini } from "../api-crawl/assistant-ai/gemini.js";
 
 const DEFAULT_AD_KEYWORDS = [
   "thu mua",
@@ -19,8 +21,11 @@ const DEFAULT_AD_KEYWORDS = [
   "locket gold",
   "dịch vụ",
   "dich vu",
+  "menu dịch vụ",
+  "bảng giá",
   "fix hạn chế live",
   "cung cấp tài khoản",
+  "chuyên cung cấp",
   "inbox ngay",
   "ib ngay",
   "ib cho ad",
@@ -34,6 +39,8 @@ const DEFAULT_AD_KEYWORDS = [
   "bỏ cách",
   "tăng follow",
   "tăng tim",
+  "buff follow",
+  "buff view",
   "via fb",
   "cày thuê",
   "backstages",
@@ -43,20 +50,40 @@ const DEFAULT_AD_KEYWORDS = [
   "mở khóa kênh",
   "lên doanh nghiệp",
   "nhận tăng",
+  "nhận chạy",
+  "chạy quảng cáo",
   "bán acc",
   "bán nick",
+  "tuyển sỉ",
+  "tuyển đại lý",
+  "uy tín",
+  "hỗ trợ tận tâm",
+  "vay vốn",
+  "nhà cái",
+  "tài xỉu",
+  "nạp rút",
 ];
 
 const DEFAULT_ANTI_ADS_CONFIG = {
   keywords: DEFAULT_AD_KEYWORDS,
   blockPhoneWithPromo: true,
   scanImageOcr: true,
+  scanImageAi: true,
   minKeywordHits: 2,
   maxViolations: 3,
   memoryMinutes: 30,
 };
 
 const adViolations = new Map();
+const imageAdCache = new Map(); // url -> { result, ts }
+
+function stripVietnamese(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase();
+}
 
 export function getAntiAdsConfig() {
   const antiState = getAntiState();
@@ -80,6 +107,7 @@ export async function setAntiAdsConfig(patch) {
     blockPhoneWithPromo:
       patch?.blockPhoneWithPromo !== undefined ? Boolean(patch.blockPhoneWithPromo) : cur.blockPhoneWithPromo,
     scanImageOcr: patch?.scanImageOcr !== undefined ? Boolean(patch.scanImageOcr) : cur.scanImageOcr,
+    scanImageAi: patch?.scanImageAi !== undefined ? Boolean(patch.scanImageAi) : cur.scanImageAi,
     minKeywordHits: Math.max(1, Math.min(Number(patch?.minKeywordHits) || cur.minKeywordHits, 10)),
     maxViolations: Math.max(1, Math.min(Number(patch?.maxViolations) || cur.maxViolations, 10)),
     memoryMinutes: Math.max(1, Math.min(Number(patch?.memoryMinutes) || cur.memoryMinutes, 1440)),
@@ -92,18 +120,25 @@ export async function setAntiAdsConfig(patch) {
 function detectAdText(text, cfg) {
   if (!text || typeof text !== "string") return { isAd: false };
   const lower = text.toLowerCase();
+  const stripped = stripVietnamese(text);
 
-  // 1. Dem so tu khoa quang cao xuat hien
+  // 1. Dem so tu khoa quang cao xuat hien (ho tro ca co dau & khong dau cho OCR)
   const matchedKeywords = [];
+  const seenNormalized = new Set();
   for (const kw of cfg.keywords) {
-    if (kw && lower.includes(kw.toLowerCase())) {
+    if (!kw) continue;
+    const kwLower = kw.toLowerCase();
+    const kwStripped = stripVietnamese(kwLower);
+    if (seenNormalized.has(kwStripped)) continue;
+    if (lower.includes(kwLower) || (kwStripped.length >= 3 && stripped.includes(kwStripped))) {
+      seenNormalized.add(kwStripped);
       matchedKeywords.push(kw);
     }
   }
 
   // 2. Kiem tra SDT Viet Nam (03x/05x/07x/08x/09x) kem ngu canh lien he/quang cao
-  const hasVnPhone = /(?:^|[^\d])(?:0|\+?84)[35789]\d{8}(?:[^\d]|$)/.test(lower.replace(/[.\-\s]/g, ""));
-  const hasContactHint = /\b(zl|zalo|ib|inbox|lh|liên hệ|lien he|hotline|call|mua|bán|ban|dịch vụ|dich vu|ad)\b/i.test(lower);
+  const hasVnPhone = /(?:^|[^\d])(?:0|\+?84)[35789]\d{8}(?:[^\d]|$)/.test(stripped.replace(/[.\-\s]/g, ""));
+  const hasContactHint = /\b(zl|zalo|ib|inbox|lh|lien he|hotline|call|mua|ban|dich vu|menu|ad|tele|telegram|fb)\b/i.test(stripped);
 
   if (cfg.blockPhoneWithPromo && hasVnPhone && (hasContactHint || matchedKeywords.length >= 1)) {
     return { isAd: true, reason: "quảng cáo kèm số điện thoại liên hệ" };
@@ -133,15 +168,46 @@ export async function antiAds(api, message, isAdminBox, groupSettings, botIsAdmi
   const cfg = getAntiAdsConfig();
   const rawContent = message.data.content;
   const isImage = message.data.msgType === "chat.photo";
+  const imageUrl = isImage ? (rawContent?.href || rawContent?.thumb || "") : "";
   let textToCheck = typeof rawContent === "string" ? rawContent : (rawContent?.title || "");
 
   let detection = detectAdText(textToCheck, cfg);
 
-  // Neu la anh va chua phat hien tu caption -> quet OCR tren anh banner quang cao
-  if (!detection.isAd && isImage && cfg.scanImageOcr && rawContent?.href) {
-    const ocrText = await extractTextFromImage(rawContent.href);
+  // Neu la anh va chua phat hien tu caption -> Lop 1: OCR co tien xu ly anh nen toi + khong dau
+  if (!detection.isAd && isImage && imageUrl && cfg.scanImageOcr) {
+    const ocrText = await extractTextFromImage(imageUrl);
     if (ocrText) {
-      detection = detectAdText(ocrText, cfg);
+      const combined = textToCheck ? `${textToCheck}\n${ocrText}` : ocrText;
+      detection = detectAdText(combined, cfg);
+    }
+  }
+
+  // Lop 2: Nhan dien anh quang cao bang AI (Gemini Vision) — chinh xac cao voi banner neon/chu cach dieu
+  if (!detection.isAd && isImage && imageUrl && cfg.scanImageAi) {
+    try {
+      const cached = imageAdCache.get(imageUrl);
+      let aiRes = null;
+      if (cached && Date.now() - cached.ts < 5 * 60 * 1000) {
+        aiRes = cached.result;
+      } else {
+        const buffer = await imageBufferCache.getBuffer(imageUrl);
+        aiRes = await analyzeAdImageWithGemini(buffer, textToCheck);
+        if (aiRes) {
+          imageAdCache.set(imageUrl, { result: aiRes, ts: Date.now() });
+          if (imageAdCache.size > 200) {
+            const firstKey = imageAdCache.keys().next().value;
+            imageAdCache.delete(firstKey);
+          }
+        }
+      }
+      if (aiRes?.isAd && aiRes.confidence >= 75) {
+        detection = {
+          isAd: true,
+          reason: `ảnh quảng cáo (${aiRes.reason || "banner dịch vụ"})`,
+        };
+      }
+    } catch (err) {
+      console.error("[Anti-Ads AI] Lỗi phân tích ảnh:", err.message);
     }
   }
 
