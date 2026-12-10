@@ -134,11 +134,15 @@ const scheduledTasks = [
 async function sendTaskGirlVideo(api, caption, timeToLive, type = "default") {
   const groupSettings = readGroupSettings();
   const threadIds = getSendTaskThreads(groupSettings);
-  if (threadIds.length === 0) return;
+  if (threadIds.length === 0) {
+    console.log(`[SendTask] Không có nhóm nào đang bật sendTask.`);
+    return { total: 0, success: 0, failed: 0, errors: [] };
+  }
 
   console.log(`[SendTask] Bắt đầu gửi video (${type}) tới ${threadIds.length} nhóm...`);
-  const prepared = await prepareRandomGirlVideo(api, threadIds[0], type);
+  const prepared = await prepareRandomGirlVideo(api, threadIds, type);
   let successCount = 0;
+  const errors = [];
 
   for (let i = 0; i < threadIds.length; i++) {
     const threadId = threadIds[i];
@@ -165,11 +169,17 @@ async function sendTaskGirlVideo(api, caption, timeToLive, type = "default") {
         successCount++;
       } else {
         const sent = await sendRandomGirlVideo(api, message, caption, type, timeToLive);
-        if (sent) successCount++;
+        if (sent) {
+          successCount++;
+        } else {
+          errors.push(`${threadId}: Không tìm được video hợp lệ để gửi`);
+        }
       }
     } catch (error) {
-      console.error(`[SendTask] Lỗi khi gửi video gái tới ${threadId}:`, error?.message || error);
-      if (error?.message && error.message.includes("Không tồn tại")) {
+      const msg = error?.message || String(error);
+      console.error(`[SendTask] Lỗi khi gửi video gái tới ${threadId}:`, msg);
+      errors.push(`${threadId}: ${msg}`);
+      if (msg.includes("Không tồn tại")) {
         groupSettings[threadId].sendTask = false;
         writeGroupSettings(groupSettings);
       }
@@ -179,6 +189,16 @@ async function sendTaskGirlVideo(api, caption, timeToLive, type = "default") {
     }
   }
   console.log(`[SendTask] Hoàn tất gửi video (${type}): thành công ${successCount}/${threadIds.length} nhóm.`);
+  return { total: threadIds.length, success: successCount, failed: threadIds.length - successCount, errors };
+}
+
+export async function runSendTaskNow(api, type = "default") {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, "0");
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  const caption = `> SendTask ${hh}:${mm} <\nChúc anh em một ngày thật nhiều năng lượng!\n\nGiải trí một chút cùng bot nhé!!!`;
+  const timeToLive = 1000 * 60 * 60 * 1;
+  return await sendTaskGirlVideo(api, caption, timeToLive, type);
 }
 
 async function sendTaskVideo(api, caption, timeToLive, query) {

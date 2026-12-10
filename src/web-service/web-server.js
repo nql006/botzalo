@@ -59,6 +59,7 @@ import {
 import { MessageType } from "../api-zalo/models/Message.js";
 import { sendBulkMessage, stopBulkMessage } from "./bulk-message.js";
 import { changeStatusConfig } from "./change-status-config.js";
+import { runSendTaskNow } from "../service-dqt/scheduler/scheduler.js";
 import {
   getAllowedLinkDomains,
   setAllowedLinkDomains,
@@ -495,6 +496,16 @@ export async function startWebServer(api) {
   app.post("/api/bot/restart", requireAuth, (req, res) => {
     res.json({ ok: true, message: "Đang khởi động lại bot..." });
     setTimeout(() => process.exit(0), 600);
+  });
+
+  app.post("/api/sendtask/run-now", requireAuth, async (req, res) => {
+    try {
+      const type = String(req.body?.type || "default").trim();
+      const result = await runSendTaskNow(api, type);
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error?.message || String(error) });
+    }
   });
 
   // --- API Keys (Gemini...) luu rieng tren VPS, khong push len Git ---

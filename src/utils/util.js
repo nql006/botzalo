@@ -145,6 +145,11 @@ export async function downloadFile(url, filepath) {
     url,
     method: "GET",
     responseType: "stream",
+    timeout: 25000,
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+    },
   });
   const tempFilePath = filepath || path.join(tempDir, `fileDownload_${Date.now()}.${checkExstentionFileRemote(url)}`);
   return new Promise((resolve, reject) => {

@@ -63,7 +63,13 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const checkVideoUrl = async (url) => {
   try {
     const res = await Promise.race([
-      axios.head(url, { maxRedirects: 5 }),
+      axios.head(url, {
+        maxRedirects: 5,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        },
+      }),
       delay(CONFIG.checkTimeout).then(() => {
         throw new Error("Timeout khi kiểm tra URL -> Chuyển qua link khác");
       }),
@@ -234,24 +240,74 @@ function getGirlVideoFileName(type) {
   return "vdgirl.txt";
 }
 
-export async function prepareRandomGirlVideo(api, sampleThreadId, type = "default") {
-  const filePath = path.join(CONFIG.baseDataPath, getGirlVideoFileName(type));
-  if (!fs.existsSync(filePath)) return null;
-  const videoLinks = fs.readFileSync(filePath, "utf-8").split("\n").map((l) => l.trim()).filter(Boolean);
-  let attempts = 0;
-  const maxAttempts = Math.min(15, videoLinks.length);
+function normalizeVideoLink(url) {
+  let clean = String(url || "").trim();
+  if (!clean) return "";
+  clean = clean.replace(/^https?:\/\/imgur\.com\//i, "https://i.imgur.com/");
+  clean = clean.replace(/files\.cartbox\.moe/gi, "files.catbox.moe");
+  return clean;
+}
 
-  while (videoLinks.length > 0 && attempts < maxAttempts) {
-    attempts++;
-    const randomIndex = Math.floor(Math.random() * videoLinks.length);
-    const videoUrl = videoLinks.splice(randomIndex, 1)[0];
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function readLinksFromFile(fileName) {
+  const filePath = path.join(CONFIG.baseDataPath, fileName);
+  if (!fs.existsSync(filePath)) return [];
+  return fs
+    .readFileSync(filePath, "utf-8")
+    .split(/\r?\n/)
+    .map(normalizeVideoLink)
+    .filter(Boolean);
+}
+
+function buildPrioritizedVideoPool(type = "default") {
+  const primaryFile = getGirlVideoFileName(type);
+  const primaryLinks = readLinksFromFile(primaryFile);
+
+  const primaryCatbox = shuffleArray(primaryLinks.filter((u) => /catbox\.moe/i.test(u)));
+  const primaryOther = shuffleArray(primaryLinks.filter((u) => !/catbox\.moe/i.test(u)));
+
+  // Fallback sang link catbox.moe tu vdgirl.txt / vdcos.txt neu VPS bi Imgur chan IP (429/403)
+  const fallbackFiles = ["vdgirl.txt", "vdcos.txt"].filter((f) => f !== primaryFile);
+  const fallbackCatbox = [];
+  for (const f of fallbackFiles) {
+    const links = readLinksFromFile(f).filter((u) => /catbox\.moe/i.test(u));
+    fallbackCatbox.push(...links);
+  }
+
+  return [...primaryCatbox, ...primaryOther.slice(0, 12), ...shuffleArray(fallbackCatbox)];
+}
+
+export async function prepareRandomGirlVideo(api, sampleThreadIds, type = "default") {
+  const threadList = Array.isArray(sampleThreadIds) ? sampleThreadIds : [sampleThreadIds];
+  if (threadList.length === 0) return null;
+
+  const videoPool = buildPrioritizedVideoPool(type);
+  let checkedCount = 0;
+  let uploadAttempts = 0;
+  const maxChecks = Math.min(40, videoPool.length);
+  const maxUploadAttempts = 6;
+  let threadIdx = 0;
+
+  for (const videoUrl of videoPool) {
+    if (checkedCount >= maxChecks || uploadAttempts >= maxUploadAttempts) break;
+    checkedCount++;
 
     const isValid = await checkVideoUrl(videoUrl);
     if (!isValid) continue;
 
+    uploadAttempts++;
     const randSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const tempLocalVideo = path.join(tempDir, `task_video_${randSuffix}.mp4`);
     const tempThumbnail = path.join(tempDir, `task_thumb_${randSuffix}.jpg`);
+    const uploadThreadId = threadList[threadIdx % threadList.length];
 
     try {
       const isZaloCdn = /zdn\.vn|dlfl\.me|zadn\.vn/i.test(videoUrl);
@@ -264,7 +320,7 @@ export async function prepareRandomGirlVideo(api, sampleThreadId, type = "defaul
           throw new Error("File video tải về không hợp lệ hoặc quá nhỏ");
         }
         mediaInput = tempLocalVideo;
-        const uploadedVideo = await api.uploadAttachment([tempLocalVideo], sampleThreadId, MessageType.GroupMessage);
+        const uploadedVideo = await api.uploadAttachment([tempLocalVideo], uploadThreadId, MessageType.GroupMessage);
         const zaloVideoUrl = uploadedVideo?.[0]?.fileUrl || uploadedVideo?.[0]?.normalUrl;
         if (!zaloVideoUrl) throw new Error("Không lấy được link Zalo CDN sau khi upload video");
         finalVideoUrl = zaloVideoUrl;
@@ -282,7 +338,7 @@ export async function prepareRandomGirlVideo(api, sampleThreadId, type = "defaul
         const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
         await execAsync(`"${ffmpegBin}" -y -ss ${seekTime} -i "${mediaInput}" -vframes 1 "${tempThumbnail}"`);
         if (fs.existsSync(tempThumbnail)) {
-          const linkThumbnail = await api.uploadAttachment([tempThumbnail], sampleThreadId, MessageType.GroupMessage);
+          const linkThumbnail = await api.uploadAttachment([tempThumbnail], uploadThreadId, MessageType.GroupMessage);
           thumbnailUrl = linkThumbnail?.[0]?.hdUrl || linkThumbnail?.[0]?.normalUrl || "";
         }
       } catch {
@@ -299,6 +355,7 @@ export async function prepareRandomGirlVideo(api, sampleThreadId, type = "defaul
       };
     } catch (error) {
       console.error(`[SendTask] Lỗi chuẩn bị video (${videoUrl}):`, error.message || error);
+      threadIdx++;
     } finally {
       await deleteFile(tempLocalVideo).catch(() => {});
       await deleteFile(tempThumbnail).catch(() => {});
@@ -309,13 +366,14 @@ export async function prepareRandomGirlVideo(api, sampleThreadId, type = "defaul
 }
 
 export async function sendRandomGirlVideo(api, message, caption, type, ttl = 0) {
-  const filePath = path.join(CONFIG.baseDataPath, getGirlVideoFileName(type));
-  let videoLinks = fs.readFileSync(filePath, "utf-8").split("\n").map((l) => l.trim()).filter(Boolean);
+  const videoPool = buildPrioritizedVideoPool(type);
+  let checkedCount = 0;
   let sendAttempts = 0;
+  const maxChecks = Math.min(40, videoPool.length);
 
-  while (videoLinks.length > 0 && sendAttempts < CONFIG.maxRetries) {
-    const randomIndex = Math.floor(Math.random() * videoLinks.length);
-    const videoUrl = videoLinks.splice(randomIndex, 1)[0];
+  for (const videoUrl of videoPool) {
+    if (checkedCount >= maxChecks || sendAttempts >= CONFIG.maxRetries) break;
+    checkedCount++;
 
     const isValid = await checkVideoUrl(videoUrl);
     if (!isValid) continue;
