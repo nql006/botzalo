@@ -2,9 +2,17 @@ import schedule from "node-schedule";
 import fs from "fs";
 import { readGroupSettings, writeGroupSettings } from "../../utils/io-json.js";
 import { MessageType } from "../../api-zalo/index.js";
-import { handleRandomChartZingMp3 } from "../api-crawl/music/zingmp3.js";
+import { handleRandomChartZingMp3, prepareRandomChartZingMp3 } from "../api-crawl/music/zingmp3.js";
 import { getRandomVideoFromArray, searchVideoTiktok } from "../api-crawl/tiktok/tiktok-service.js";
-import { sendRandomGirlVideo } from "../chat-zalo/chat-special/send-video/send-video.js";
+import { prepareRandomGirlVideo, sendRandomGirlVideo } from "../chat-zalo/chat-special/send-video/send-video.js";
+import { sendVoiceMusicNotQuote } from "../chat-zalo/chat-special/send-voice/send-voice.js";
+
+const SEND_TASK_GROUP_DELAY_MS = 1800;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function getSendTaskThreads(groupSettings) {
+  return Object.keys(groupSettings).filter((threadId) => Boolean(groupSettings[threadId]?.sendTask));
+}
 
 const scheduledTasks = [
   {
@@ -125,78 +133,142 @@ const scheduledTasks = [
 
 async function sendTaskGirlVideo(api, caption, timeToLive, type = "default") {
   const groupSettings = readGroupSettings();
-  for (const threadId of Object.keys(groupSettings)) {
-    if (groupSettings[threadId].sendTask) {
-      try {
-        const message = {
-          threadId: threadId,
-          type: MessageType.GroupMessage,
-        };
-        await sendRandomGirlVideo(api, message, caption, type, timeToLive);
-      } catch (error) {
-        console.error(`Lỗi khi gửi video gái in ${threadId}:`, error);
-        if (error.message && error.message.includes("Không tồn tại")) {
-          groupSettings[threadId].sendTask = false;
-          writeGroupSettings(groupSettings);
-        }
+  const threadIds = getSendTaskThreads(groupSettings);
+  if (threadIds.length === 0) return;
+
+  console.log(`[SendTask] Bắt đầu gửi video (${type}) tới ${threadIds.length} nhóm...`);
+  const prepared = await prepareRandomGirlVideo(api, threadIds[0], type);
+  let successCount = 0;
+
+  for (let i = 0; i < threadIds.length; i++) {
+    const threadId = threadIds[i];
+    const message = {
+      threadId: threadId,
+      type: MessageType.GroupMessage,
+    };
+    try {
+      if (prepared) {
+        await api.sendVideo({
+          videoUrl: prepared.videoUrl,
+          thumbnail: prepared.thumbnail,
+          duration: prepared.duration,
+          width: prepared.width,
+          height: prepared.height,
+          fileSize: prepared.fileSize,
+          threadId: message.threadId,
+          threadType: message.type,
+          message: {
+            text: caption,
+          },
+          ttl: timeToLive,
+        });
+        successCount++;
+      } else {
+        const sent = await sendRandomGirlVideo(api, message, caption, type, timeToLive);
+        if (sent) successCount++;
+      }
+    } catch (error) {
+      console.error(`[SendTask] Lỗi khi gửi video gái tới ${threadId}:`, error?.message || error);
+      if (error?.message && error.message.includes("Không tồn tại")) {
+        groupSettings[threadId].sendTask = false;
+        writeGroupSettings(groupSettings);
       }
     }
+    if (i < threadIds.length - 1) {
+      await sleep(SEND_TASK_GROUP_DELAY_MS);
+    }
   }
+  console.log(`[SendTask] Hoàn tất gửi video (${type}): thành công ${successCount}/${threadIds.length} nhóm.`);
 }
 
 async function sendTaskVideo(api, caption, timeToLive, query) {
+  const groupSettings = readGroupSettings();
+  const threadIds = getSendTaskThreads(groupSettings);
+  if (threadIds.length === 0) return;
+
   const chillListVideo = await searchVideoTiktok(query);
-  if (chillListVideo) {
-    const groupSettings = readGroupSettings();
-    let captionFinal = `${caption}`;
-    for (const threadId of Object.keys(groupSettings)) {
-      if (groupSettings[threadId].sendTask) {
-        try {
-          const message = {
-            threadId: threadId,
-            type: MessageType.GroupMessage,
-          };
-          const videoUrl = await getRandomVideoFromArray(api, message, chillListVideo);
-          await api.sendVideo({
-            videoUrl: videoUrl,
-            threadId: message.threadId,
-            threadType: message.type,
-            message: {
-              text: captionFinal,
-            },
-            ttl: timeToLive,
-          });
-        } catch (error) {
-          console.error(`Lỗi khi gửi video tiktok in ${threadId}:`, error);
-          if (error.message && error.message.includes("Không tồn tại")) {
-            groupSettings[threadId].sendTask = false;
-            writeGroupSettings(groupSettings);
-          }
-        }
-      }
+  if (!chillListVideo || chillListVideo.length === 0) {
+    console.error(`[SendTask] Không tìm thấy video TikTok cho từ khóa: ${query}`);
+    return;
+  }
+
+  console.log(`[SendTask] Bắt đầu gửi video TikTok tới ${threadIds.length} nhóm...`);
+  let sharedVideoUrl = null;
+  const sampleMessage = { threadId: threadIds[0], type: MessageType.GroupMessage };
+  for (let attempt = 0; attempt < 5 && !sharedVideoUrl; attempt++) {
+    try {
+      sharedVideoUrl = await getRandomVideoFromArray(api, sampleMessage, chillListVideo);
+    } catch (err) {
+      console.error(`[SendTask] Lỗi tải video TikTok lần ${attempt + 1}:`, err?.message || err);
     }
   }
+  if (!sharedVideoUrl) return;
+
+  let successCount = 0;
+  for (let i = 0; i < threadIds.length; i++) {
+    const threadId = threadIds[i];
+    try {
+      await api.sendVideo({
+        videoUrl: sharedVideoUrl,
+        threadId: threadId,
+        threadType: MessageType.GroupMessage,
+        message: {
+          text: caption,
+        },
+        ttl: timeToLive,
+      });
+      successCount++;
+    } catch (error) {
+      console.error(`[SendTask] Lỗi khi gửi video tiktok tới ${threadId}:`, error?.message || error);
+      if (error?.message && error.message.includes("Không tồn tại")) {
+        groupSettings[threadId].sendTask = false;
+        writeGroupSettings(groupSettings);
+      }
+    }
+    if (i < threadIds.length - 1) {
+      await sleep(SEND_TASK_GROUP_DELAY_MS);
+    }
+  }
+  console.log(`[SendTask] Hoàn tất gửi video TikTok: thành công ${successCount}/${threadIds.length} nhóm.`);
 }
 
 async function sendTaskMusic(api, caption, timeToLive) {
   const groupSettings = readGroupSettings();
-  for (const threadId of Object.keys(groupSettings)) {
-    if (groupSettings[threadId].sendTask) {
-      try {
-        const message = {
-          threadId: threadId,
-          type: MessageType.GroupMessage,
-        };
-        await handleRandomChartZingMp3(api, message, caption, timeToLive);
-      } catch (error) {
-        console.error(`Lỗi khi gửi nhạc in ${threadId}:`, error);
-        if (error.message && error.message.includes("Không tồn tại")) {
-          groupSettings[threadId].sendTask = false;
-          writeGroupSettings(groupSettings);
-        }
+  const threadIds = getSendTaskThreads(groupSettings);
+  if (threadIds.length === 0) return;
+
+  console.log(`[SendTask] Bắt đầu gửi nhạc ZingMP3 tới ${threadIds.length} nhóm...`);
+  let musicObject = null;
+  try {
+    const sampleMessage = { threadId: threadIds[0], type: MessageType.GroupMessage };
+    musicObject = await prepareRandomChartZingMp3(api, sampleMessage, caption);
+  } catch (error) {
+    console.error("[SendTask] Lỗi chuẩn bị nhạc ZingMP3:", error?.message || error);
+    return;
+  }
+
+  let successCount = 0;
+  for (let i = 0; i < threadIds.length; i++) {
+    const threadId = threadIds[i];
+    const message = {
+      threadId: threadId,
+      type: MessageType.GroupMessage,
+    };
+    try {
+      await sendVoiceMusicNotQuote(api, message, { ...musicObject }, timeToLive);
+      successCount++;
+    } catch (error) {
+      console.error(`[SendTask] Lỗi khi gửi nhạc tới ${threadId}:`, error?.message || error);
+      if (error?.message && error.message.includes("Không tồn tại")) {
+        groupSettings[threadId].sendTask = false;
+        writeGroupSettings(groupSettings);
       }
     }
+    if (i < threadIds.length - 1) {
+      await sleep(SEND_TASK_GROUP_DELAY_MS);
+    }
   }
+  console.log(`[SendTask] Hoàn tất gửi nhạc ZingMP3: thành công ${successCount}/${threadIds.length} nhóm.`);
 }
 
 export async function initializeScheduler(api) {

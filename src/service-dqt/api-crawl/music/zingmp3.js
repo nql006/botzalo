@@ -631,6 +631,76 @@ export async function handleSendTrackZingMp3(api, message, track, subCommand) {
   return true;
 }
 
+export async function prepareRandomChartZingMp3(api, sampleMessage, caption) {
+  const result = await chartHomeZingMp3();
+  const items = result?.data?.RTChart?.items || [];
+  if (items.length === 0) {
+    throw new Error("Không lấy được danh sách ZingMP3 RTChart");
+  }
+  const poolSize = Math.min(20, items.length);
+  const tried = new Set();
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let randomIndex = Math.floor(Math.random() * poolSize);
+    while (tried.has(randomIndex) && tried.size < poolSize) {
+      randomIndex = (randomIndex + 1) % poolSize;
+    }
+    tried.add(randomIndex);
+
+    const song = items[randomIndex];
+    try {
+      const songInfo = await getSong(song.encodeId);
+      const randomSong = {
+        ...song,
+        ...(songInfo?.data || {}),
+        rankChart: randomIndex + 1,
+        score: song.score,
+      };
+      const streamingInfo = await getStreamingSong(randomSong.encodeId);
+      if (!streamingInfo?.data) continue;
+
+      let linkMusic = streamingInfo.data["320"];
+      if (!linkMusic || String(linkMusic).toUpperCase().includes("VIP")) {
+        linkMusic = streamingInfo.data["128"];
+      }
+      if (!linkMusic || String(linkMusic).toUpperCase().includes("VIP")) continue;
+
+      const thumbnailUrl = randomSong.thumbnailM ? randomSong.thumbnailM.replace(/w\d+_/i, "w1200_") : "";
+      const voiceUrl = await downloadAndConvertAudio(linkMusic, api, sampleMessage);
+
+      let captionFinal = caption || `[ Zing MP3 Chart ]\nChào buổi sáng!\n\n`;
+      captionFinal += `🎵 Music: ${randomSong.title}\n👤 Artist: ${randomSong.artistsNames}\n#Top${randomIndex + 1}_ZingMP3\n\n`;
+      captionFinal += `Cùng thưởng thức bài hát hiện tại đang hot thứ ${randomIndex + 1} trên nền tảng ZingMP3 nào!!!`;
+
+      const stats = [
+        randomSong.listen && `${randomSong.listen.toLocaleString()} 👂`,
+        randomSong.like && `${randomSong.like.toLocaleString()} ❤️`,
+        randomSong.rank && `🏆 Top ${randomSong.rank} BXH`,
+      ].filter(Boolean);
+
+      return {
+        trackId: randomSong.encodeId,
+        title: randomSong.title,
+        artists: randomSong.artistsNames,
+        like: randomSong.like,
+        listen: randomSong.listen,
+        comment: randomSong.comment,
+        source: "ZingMP3",
+        caption: captionFinal,
+        imageUrl: thumbnailUrl,
+        voiceUrl: voiceUrl,
+        stats: stats,
+        rank: randomSong.rankChart || randomSong.rank,
+        score: randomSong.score || 0,
+      };
+    } catch (err) {
+      console.error(`[ZingMP3] Lỗi chuẩn bị bài ${song?.title || randomIndex}:`, err.message || err);
+    }
+  }
+
+  throw new Error("Không chuẩn bị được bài hát từ ZingMP3 Chart");
+}
+
 export async function handleRandomChartZingMp3(
   api,
   message,
@@ -638,58 +708,7 @@ export async function handleRandomChartZingMp3(
   timeToLive = 1800000
 ) {
   try {
-    const result = await chartHomeZingMp3();
-    const songsWithRank = await Promise.all(result.data.RTChart.items.map(async (song, index) => {
-      const songInfo = await getSong(song.encodeId);
-      return {
-        ...song,
-        ...songInfo.data,
-        rankChart: index + 1,
-        score: song.score
-      };
-    }));
-    const randomIndex = Math.floor(Math.random() * 20);
-    const randomSong = songsWithRank[randomIndex];
-    let captionFinal = caption || `[ Zing MP3 Chart ]\nChào buổi sáng!\n\n`;
-    const streamingInfo = await getStreamingSong(randomSong.encodeId);
-    if (!streamingInfo.data) {
-      throw new Error(streamingInfo.msg);
-    }
-
-    let linkMusic = streamingInfo.data["320"];
-    if (!linkMusic || !linkMusic.toUpperCase().includes("vip")) {
-      linkMusic = streamingInfo.data["128"];
-    }
-    const thumbnailUrl = randomSong.thumbnailM.replace(/w\d+_/i, 'w1200_');
-    const voiceUrl = await downloadAndConvertAudio(linkMusic, api, message);
-
-    captionFinal += `🎵 Music: ${randomSong.title}\n👤 Artist: ${randomSong.artistsNames
-      }\n#Top${randomIndex + 1}_ZingMP3\n\n`;
-    captionFinal += `Cùng thưởng thức bài hát hiện tại đang hot thứ ${randomIndex + 1
-      } trên nền tảng ZingMP3 nào!!!`;
-
-    const stats = [
-      randomSong.listen && `${randomSong.listen.toLocaleString()} 👂`,
-      randomSong.like && `${randomSong.like.toLocaleString()} ❤️`,
-      randomSong.rank && `🏆 Top ${randomSong.rank} BXH`
-    ].filter(Boolean);
-
-    const object = {
-      trackId: randomSong.encodeId,
-      title: randomSong.title,
-      artists: randomSong.artistsNames,
-      like: randomSong.like,
-      listen: randomSong.listen,
-      comment: randomSong.comment,
-      source: "ZingMP3",
-      caption: captionFinal,
-      imageUrl: thumbnailUrl,
-      voiceUrl: voiceUrl,
-      stats: stats,
-      rank: randomSong.rankChart || randomSong.rank,
-      score: randomSong.score || 0,
-    };
-
+    const object = await prepareRandomChartZingMp3(api, message, caption);
     await sendVoiceMusicNotQuote(api, message, object, timeToLive);
   } catch (error) {
     console.error("Lỗi xử lý chart ZingMP3:", error);

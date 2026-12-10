@@ -3,6 +3,10 @@ import { MessageMention } from "zlbotdqt";
 import fs from "fs";
 import path from "path";
 import { removeMention } from "../../../../utils/format-util.js";
+import { MessageType } from "../../../../api-zalo/index.js";
+import { getVideoMetadata } from "../../../../api-zalo/utils.js";
+import { deleteFile, downloadFile, execAsync } from "../../../../utils/util.js";
+import { tempDir } from "../../../../utils/io-json.js";
 
 // Cấu hình chung
 const CONFIG = {
@@ -58,13 +62,15 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const checkVideoUrl = async (url) => {
   try {
-    await Promise.race([
-      axios.head(url),
+    const res = await Promise.race([
+      axios.head(url, { maxRedirects: 5 }),
       delay(CONFIG.checkTimeout).then(() => {
         throw new Error("Timeout khi kiểm tra URL -> Chuyển qua link khác");
       }),
     ]);
-    return true;
+    const contentType = String(res?.headers?.["content-type"] || "").toLowerCase();
+    if (contentType.includes("text/html")) return false;
+    return res.status >= 200 && res.status < 400;
   } catch (error) {
     return false;
   }
@@ -221,40 +227,115 @@ export const handleVideoCommand = async (api, message, type) => {
   }
 };
 
-export async function sendRandomGirlVideo(api, message, caption, type, ttl = 0) {
-  let nameFile = "vdgirl.txt";
-  if (type == "anime") nameFile = "vdanime.txt";
-  if (type == "cosplay") nameFile = "vdcos.txt";
-  if (type == "sexy") nameFile = "vdsexy.txt";
-  const filePath = path.join(CONFIG.baseDataPath, nameFile);
-  let videoLinks = fs.readFileSync(filePath, "utf-8").split("\n").filter(Boolean);
-  
-  while (videoLinks.length > 0) {
+function getGirlVideoFileName(type) {
+  if (type === "anime") return "vdanime.txt";
+  if (type === "cosplay") return "vdcos.txt";
+  if (type === "sexy") return "vdsexy.txt";
+  return "vdgirl.txt";
+}
+
+export async function prepareRandomGirlVideo(api, sampleThreadId, type = "default") {
+  const filePath = path.join(CONFIG.baseDataPath, getGirlVideoFileName(type));
+  if (!fs.existsSync(filePath)) return null;
+  const videoLinks = fs.readFileSync(filePath, "utf-8").split("\n").map((l) => l.trim()).filter(Boolean);
+  let attempts = 0;
+  const maxAttempts = Math.min(15, videoLinks.length);
+
+  while (videoLinks.length > 0 && attempts < maxAttempts) {
+    attempts++;
     const randomIndex = Math.floor(Math.random() * videoLinks.length);
-    const videoUrl = videoLinks[randomIndex].trim();
-    
+    const videoUrl = videoLinks.splice(randomIndex, 1)[0];
+
     const isValid = await checkVideoUrl(videoUrl);
-    
-    if (isValid) {
-      try {
-        await api.sendVideo({
-          videoUrl,
-          threadId: message.threadId,
-          threadType: message.type,
-          message: {
-            text: caption,
-          },
-          ttl: ttl,
-        });
-        return true;
-      } catch (error) {
-        console.error("Lỗi khi gửi video:", error);
-        return false;
+    if (!isValid) continue;
+
+    const randSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const tempLocalVideo = path.join(tempDir, `task_video_${randSuffix}.mp4`);
+    const tempThumbnail = path.join(tempDir, `task_thumb_${randSuffix}.jpg`);
+
+    try {
+      const isZaloCdn = /zdn\.vn|dlfl\.me|zadn\.vn/i.test(videoUrl);
+      let finalVideoUrl = videoUrl;
+      let mediaInput = videoUrl;
+
+      if (!isZaloCdn) {
+        await downloadFile(videoUrl, tempLocalVideo);
+        if (!fs.existsSync(tempLocalVideo) || fs.statSync(tempLocalVideo).size < 10000) {
+          throw new Error("File video tải về không hợp lệ hoặc quá nhỏ");
+        }
+        mediaInput = tempLocalVideo;
+        const uploadedVideo = await api.uploadAttachment([tempLocalVideo], sampleThreadId, MessageType.GroupMessage);
+        const zaloVideoUrl = uploadedVideo?.[0]?.fileUrl || uploadedVideo?.[0]?.normalUrl;
+        if (!zaloVideoUrl) throw new Error("Không lấy được link Zalo CDN sau khi upload video");
+        finalVideoUrl = zaloVideoUrl;
       }
-    } else {
-      videoLinks.splice(randomIndex, 1);
+
+      const meta = await getVideoMetadata(mediaInput);
+      const duration = meta?.duration || 0;
+      const width = meta?.width || 1280;
+      const height = meta?.height || 720;
+      const fileSize = meta?.fileSize || (fs.existsSync(tempLocalVideo) ? fs.statSync(tempLocalVideo).size : 0);
+
+      let thumbnailUrl = "";
+      try {
+        const seekTime = duration > 2000 ? "00:00:01" : "00:00:00";
+        const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
+        await execAsync(`"${ffmpegBin}" -y -ss ${seekTime} -i "${mediaInput}" -vframes 1 "${tempThumbnail}"`);
+        if (fs.existsSync(tempThumbnail)) {
+          const linkThumbnail = await api.uploadAttachment([tempThumbnail], sampleThreadId, MessageType.GroupMessage);
+          thumbnailUrl = linkThumbnail?.[0]?.hdUrl || linkThumbnail?.[0]?.normalUrl || "";
+        }
+      } catch {
+        thumbnailUrl = "";
+      }
+
+      return {
+        videoUrl: finalVideoUrl,
+        thumbnail: thumbnailUrl,
+        duration,
+        width,
+        height,
+        fileSize,
+      };
+    } catch (error) {
+      console.error(`[SendTask] Lỗi chuẩn bị video (${videoUrl}):`, error.message || error);
+    } finally {
+      await deleteFile(tempLocalVideo).catch(() => {});
+      await deleteFile(tempThumbnail).catch(() => {});
     }
   }
-  
+
+  return null;
+}
+
+export async function sendRandomGirlVideo(api, message, caption, type, ttl = 0) {
+  const filePath = path.join(CONFIG.baseDataPath, getGirlVideoFileName(type));
+  let videoLinks = fs.readFileSync(filePath, "utf-8").split("\n").map((l) => l.trim()).filter(Boolean);
+  let sendAttempts = 0;
+
+  while (videoLinks.length > 0 && sendAttempts < CONFIG.maxRetries) {
+    const randomIndex = Math.floor(Math.random() * videoLinks.length);
+    const videoUrl = videoLinks.splice(randomIndex, 1)[0];
+
+    const isValid = await checkVideoUrl(videoUrl);
+    if (!isValid) continue;
+
+    sendAttempts++;
+    try {
+      await api.sendVideo({
+        videoUrl,
+        threadId: message.threadId,
+        threadType: message.type,
+        message: {
+          text: caption,
+        },
+        ttl: ttl,
+      });
+      return true;
+    } catch (error) {
+      console.error("Lỗi khi gửi video:", error.message || error);
+    }
+  }
+
   return false;
 }

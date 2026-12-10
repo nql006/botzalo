@@ -43,59 +43,74 @@ export function sendVideoFactory(api) {
       msgFinal: msg,
     };
   }
-  return async function sendVideo({ videoUrl, threadId, threadType, message = null, thumbnail = null, ttl = 0, duration = 0 }) {
+  return async function sendVideo({
+    videoUrl,
+    threadId,
+    threadType,
+    message = null,
+    thumbnail = null,
+    ttl = 0,
+    duration = 0,
+    width = 0,
+    height = 0,
+    fileSize = 0,
+  }) {
     if (!appContext.secretKey || !appContext.imei || !appContext.cookie || !appContext.userAgent)
       throw new ZaloApiError("Missing required app context fields");
-    let width = 1280;
-    let height = 720;
-    let thumbnailUrl = null;
-    let fileSize = 0;
+    let finalWidth = width || 1280;
+    let finalHeight = height || 720;
+    let thumbnailUrl = thumbnail || null;
+    let finalFileSize = fileSize || 0;
     let tempLocalVideo = null;
-    const tempThumbnail = path.join(tempDir, `thumbnail_${Date.now()}.jpg`);
+    const randSuffix = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const tempThumbnail = path.join(tempDir, `thumbnail_${randSuffix}.jpg`);
 
-    try {
-      const isZaloCdn = /zdn\.vn|dlfl\.me|zadn\.vn/i.test(String(videoUrl));
-      let mediaInput = videoUrl;
+    const isZaloCdn = /zdn\.vn|dlfl\.me|zadn\.vn/i.test(String(videoUrl));
+    const hasPrecomputedMeta =
+      isZaloCdn && Boolean(thumbnailUrl) && Number(duration) > 0 && Number(width) > 0 && Number(height) > 0 && Number(fileSize) > 0;
 
-      // Neu la link ngoai (imgur, catbox, tiktok...) -> tai ve va upload len Zalo CDN de phat muot tren moi thiet bi
-      if (!isZaloCdn && /^https?:\/\//i.test(String(videoUrl))) {
-        tempLocalVideo = path.join(tempDir, `video_${Date.now()}.mp4`);
-        await downloadFile(videoUrl, tempLocalVideo);
-        mediaInput = tempLocalVideo;
-        const uploadedVideo = await api.uploadAttachment([tempLocalVideo], threadId, threadType);
-        const zaloVideoUrl = uploadedVideo?.[0]?.fileUrl || uploadedVideo?.[0]?.normalUrl;
-        if (zaloVideoUrl) {
-          videoUrl = zaloVideoUrl;
-        }
-      }
+    if (!hasPrecomputedMeta) {
+      try {
+        let mediaInput = videoUrl;
 
-      const { duration: videoDuration, width: videoWidth, height: videoHeight, fileSize: videoFileSize } = await getVideoMetadata(mediaInput);
-      duration = videoDuration || duration || 0;
-      width = videoWidth || 1280;
-      height = videoHeight || 720;
-      fileSize = videoFileSize || (tempLocalVideo && fs.existsSync(tempLocalVideo) ? fs.statSync(tempLocalVideo).size : 0);
-
-      if (thumbnail) {
-        thumbnailUrl = thumbnail;
-      } else {
-        try {
-          const seekTime = duration > 2000 ? "00:00:01" : "00:00:00";
-          const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
-          const ffmpegCommand = `"${ffmpegBin}" -y -ss ${seekTime} -i "${mediaInput}" -vframes 1 "${tempThumbnail}"`;
-          await execAsync(ffmpegCommand);
-          if (fs.existsSync(tempThumbnail)) {
-            const linkThumbnail = await api.uploadAttachment([tempThumbnail], threadId, threadType);
-            thumbnailUrl = linkThumbnail?.[0]?.hdUrl || linkThumbnail?.[0]?.normalUrl || "";
+        // Neu la link ngoai (imgur, catbox, tiktok...) -> tai ve va upload len Zalo CDN de phat muot tren moi thiet bi
+        if (!isZaloCdn && /^https?:\/\//i.test(String(videoUrl))) {
+          tempLocalVideo = path.join(tempDir, `video_${randSuffix}.mp4`);
+          await downloadFile(videoUrl, tempLocalVideo);
+          mediaInput = tempLocalVideo;
+          const uploadedVideo = await api.uploadAttachment([tempLocalVideo], threadId, threadType);
+          const zaloVideoUrl = uploadedVideo?.[0]?.fileUrl || uploadedVideo?.[0]?.normalUrl;
+          if (zaloVideoUrl) {
+            videoUrl = zaloVideoUrl;
           }
-        } catch (thumbErr) {
-          thumbnailUrl = "";
         }
+
+        const { duration: videoDuration, width: videoWidth, height: videoHeight, fileSize: videoFileSize } = await getVideoMetadata(mediaInput);
+        duration = videoDuration || duration || 0;
+        finalWidth = videoWidth || finalWidth;
+        finalHeight = videoHeight || finalHeight;
+        finalFileSize = videoFileSize || (tempLocalVideo && fs.existsSync(tempLocalVideo) ? fs.statSync(tempLocalVideo).size : finalFileSize);
+
+        if (!thumbnailUrl) {
+          try {
+            const seekTime = duration > 2000 ? "00:00:01" : "00:00:00";
+            const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
+            const ffmpegCommand = `"${ffmpegBin}" -y -ss ${seekTime} -i "${mediaInput}" -vframes 1 "${tempThumbnail}"`;
+            await execAsync(ffmpegCommand);
+            if (fs.existsSync(tempThumbnail)) {
+              const linkThumbnail = await api.uploadAttachment([tempThumbnail], threadId, threadType);
+              thumbnailUrl = linkThumbnail?.[0]?.hdUrl || linkThumbnail?.[0]?.normalUrl || "";
+            }
+          } catch (thumbErr) {
+            thumbnailUrl = "";
+          }
+        }
+      } catch (error) {
+        throw new ZaloApiError(`Unable to get video content: ${error.message}`);
+      } finally {
+        if (tempLocalVideo) await deleteFile(tempLocalVideo).catch(() => {});
+        await deleteFile(tempThumbnail).catch(() => {});
       }
-    } catch (error) {
-      throw new ZaloApiError(`Unable to get video content: ${error.message}`);
-    } finally {
-      if (tempLocalVideo) await deleteFile(tempLocalVideo).catch(() => {});
-      await deleteFile(tempThumbnail).catch(() => {});
     }
 
     const payload = {
@@ -106,11 +121,11 @@ export function sendVideoFactory(api) {
         msgType: 5,
         msgInfo: JSON.stringify({
           videoUrl: String(videoUrl),
-          thumbUrl: String(thumbnailUrl),
+          thumbUrl: String(thumbnailUrl || ""),
           duration: Number(duration),
-          width: Number(width),
-          height: Number(height),
-          fileSize: Number(fileSize),
+          width: Number(finalWidth),
+          height: Number(finalHeight),
+          fileSize: Number(finalFileSize),
           properties: {
             color: -1,
             size: -1,
