@@ -49,6 +49,7 @@
       transition: background-color .2s ease-out, border-color .2s ease-out;
     }
     .input:focus, select:focus, textarea:focus { border-color: rgba(59,130,246,.55); background: #070a12; }
+    .btn:disabled { opacity: .4; cursor: not-allowed; filter: grayscale(.4); }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       border: none; border-radius: 10px; padding: 9px 15px; font-size: 14px; font-weight: 600;
@@ -1371,6 +1372,24 @@
       el._t = setTimeout(() => (el.style.display = "none"), isErr ? 6000 : 3500);
     }
 
+    const JOB_BTNS = {
+      friend: ["sendFriendReqBtn", "stopFriendReqBtn"],
+      direct: ["sendDirectMsgBtn", "stopDirectMsgBtn"],
+      bulk: ["startBulkBtn", "stopBulkBtn"],
+    };
+    function setJobUI(job, running) {
+      const [s, t] = JOB_BTNS[job].map((id) => document.getElementById(id));
+      if (s) s.disabled = running;
+      if (t) t.disabled = !running;
+    }
+    Object.keys(JOB_BTNS).forEach((j) => setJobUI(j, false));
+    async function syncJobs() {
+      try {
+        const d = await apiFetch("/api/jobs/status");
+        if (d && d.ok) { setJobUI("friend", d.friend); setJobUI("direct", d.direct); setJobUI("bulk", d.bulk); }
+      } catch {}
+    }
+    setTimeout(syncJobs, 800);
     async function apiFetch(url, options = {}) {
       const headers = { ...(options.headers || {}), Authorization: `Bearer ${token}` };
       if (options.body && !(options.body instanceof FormData)) {
@@ -1480,6 +1499,7 @@
       });
       socket.on("messageSent", (msg) => toast(msg));
       socket.on("error", (msg) => toast("Lỗi: " + msg));
+      socket.on("bulkMessageStatus", (st) => setJobUI("bulk", st === "started"));
       socket.on("friendReqProgress", (ev) => {
         const logEl = document.getElementById("friendReqLog");
         if (ev.line) {
@@ -1487,6 +1507,7 @@
           logEl.scrollTop = logEl.scrollHeight;
         }
         if (ev.done) {
+          setJobUI("friend", false);
           toast(`Kết bạn xong: ${ev.successCount} thành công, ${ev.failCount} thất bại`);
         }
       });
@@ -1497,6 +1518,7 @@
           logEl.scrollTop = logEl.scrollHeight;
         }
         if (ev.done) {
+          setJobUI("direct", false);
           toast(`Nhắn tin xong: ${ev.successCount} thành công, ${ev.failCount} thất bại`);
         }
       });
@@ -1771,11 +1793,12 @@
       const interval = seconds * 1000;
       if (!content) return toast("Nhập nội dung gửi định kỳ!");
       await uploadSelectedFiles();
-      socket.emit("startBulkMessage", { content, interval });
-      toast(`Đã bắt đầu gửi tin định kỳ mỗi ${seconds} giây!`);
+      socket.emit("startBulkMessage", { content, interval, groups: [...selectedGroups], friends: [...selectedFriends] });
+      toast(`Đang chuẩn bị gửi tin định kỳ mỗi ${seconds} giây...`);
     };
     document.getElementById("stopBulkBtn").onclick = () => {
       socket.emit("stopBulkMessage");
+      setJobUI("bulk", false);
       toast("Đã dừng gửi tin định kỳ!");
     };
 
@@ -2635,6 +2658,7 @@
     document.getElementById("stopFriendReqBtn").onclick = async () => {
       const d = await apiFetch("/api/friend/stop", { method: "POST" });
       toast(d.message || "Đã yêu cầu dừng gửi kết bạn");
+      setJobUI("friend", false);
     };
 
     document.getElementById("sendFriendReqBtn").onclick = async () => {
@@ -2661,6 +2685,7 @@
           logEl.textContent = "LỖI: " + (d.error || "Thất bại");
           return;
         }
+        setJobUI("friend", true);
         toast(`Đang chạy gửi kết bạn cho ${d.total} người...`);
       } catch (e) {
         logEl.textContent = "LỖI: " + e.message;
@@ -2670,6 +2695,7 @@
     document.getElementById("stopDirectMsgBtn").onclick = async () => {
       const d = await apiFetch("/api/direct/stop", { method: "POST" });
       toast(d.message || "Đã yêu cầu dừng nhắn tin");
+      setJobUI("direct", false);
     };
 
     document.getElementById("sendDirectMsgBtn").onclick = async () => {
@@ -2706,6 +2732,7 @@
           logEl.textContent = "LỖI: " + (d.error || "Thất bại");
           return;
         }
+        setJobUI("direct", true);
         toast(`Đang gửi tin nhắn tới ${d.total} người...`);
       } catch (e) {
         logEl.textContent = "LỖI: " + e.message;
