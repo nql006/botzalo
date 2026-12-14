@@ -7,7 +7,7 @@ import { getGroupInfoData } from "../info-service/group-info.js";
 import { getUserInfoData } from "../info-service/user-info.js";
 import { isInWhiteList } from "./white-list.js";
 import { removeMention } from "../../utils/format-util.js";
-import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
+import { getAntiState, updateAntiConfig, getNotifyOptions, punishMember } from "./index.js";
 import { scanQRCode } from "../utilities/qr-scan.js";
 import { imageBufferCache } from "../../utils/image-buffer-cache.js";
 import { createWorker } from "tesseract.js";
@@ -438,7 +438,8 @@ async function updateLinkCount(
 
 async function blockUser(api, message, threadId, senderId, senderName) {
   try {
-    await api.blockUsers(threadId, [senderId]);
+    const punished = await punishMember(api, threadId, [senderId]);
+    if (punished === "none") return;
 
     // Nếu đã tắt cảnh cáo (warnOnDelete = false) -> chặn âm thầm, KHÔNG gửi ảnh/thông báo vào nhóm
     if (!getNotifyOptions().warnOnDelete) {

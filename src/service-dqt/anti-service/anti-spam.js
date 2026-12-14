@@ -6,7 +6,7 @@ import * as cv from "../../utils/canvas/index.js";
 import { sendMessageStateQuote } from "../chat-zalo/chat-style/chat-style.js";
 import { isInWhiteList } from "./white-list.js";
 import { removeMention } from "../../utils/format-util.js";
-import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
+import { getAntiState, updateAntiConfig, getNotifyOptions, punishMember } from "./index.js";
 
 const kickedUsers = new Set();
 const userMessage = new Map();
@@ -297,8 +297,9 @@ async function handleSpamDetected(
   let imagePath = null;
   try {
     // Luôn chặn thành viên trước để đảm bảo kick thành công
-    await api.blockUsers(threadId, [senderId]);
+    const punished = await punishMember(api, threadId, [senderId]);
     kickedUsers.add(userKey);
+    if (punished === "none") return;
 
     // Nếu đã tắt cảnh cáo (warnOnDelete = false) -> chặn âm thầm, KHÔNG gửi ảnh/thông báo vào nhóm
     if (!getNotifyOptions().warnOnDelete) {

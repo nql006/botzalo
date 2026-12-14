@@ -69,7 +69,21 @@ export const getAntiState = () => antiState;
 const DEFAULT_NOTIFY_OPTIONS = {
   warnOnDelete: true,    // Gui tin nhan canh cao khi xoa tin vi pham (Link/Spam/Quang cao)
   notifyOnToggle: true,  // Gui thong bao vao nhom khi bat/tat tinh nang tren Web Panel
+  punishAction: "block", // Hinh phat khi vi pham nhieu lan: block (chan) | kick (xoa thanh vien) | none (chi xoa tin nhan)
 };
+
+export function getPunishAction() {
+  const v = getNotifyOptions().punishAction;
+  return v === "kick" || v === "none" ? v : "block";
+}
+
+// Xu ly thanh vien vi pham theo tuy chon. Tra ve hanh dong da ap dung.
+export async function punishMember(api, threadId, uids) {
+  const action = getPunishAction();
+  if (action === "block") await api.blockUsers(threadId, uids);
+  else if (action === "kick") await api.removeUserFromGroup(threadId, uids);
+  return action;
+}
 
 export function getNotifyOptions() {
   if (!antiState.data.notifyOptions || typeof antiState.data.notifyOptions !== "object") {
@@ -84,6 +98,7 @@ export async function setNotifyOptions(patch) {
   antiState.data.notifyOptions = {
     warnOnDelete: patch?.warnOnDelete !== undefined ? Boolean(patch.warnOnDelete) : cur.warnOnDelete,
     notifyOnToggle: patch?.notifyOnToggle !== undefined ? Boolean(patch.notifyOnToggle) : cur.notifyOnToggle,
+    punishAction: ["block", "kick", "none"].includes(patch?.punishAction) ? patch.punishAction : cur.punishAction,
   };
   antiState.hasChanges = true;
   await saveAntiConfig();

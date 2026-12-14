@@ -5,7 +5,7 @@ import { getUserInfoData } from "../info-service/user-info.js";
 import { createBlockSpamImage } from "../../utils/canvas/event-image.js";
 import { clearImagePath } from "../../utils/canvas/index.js";
 import { isInWhiteList } from "./white-list.js";
-import { getAntiState, updateAntiConfig, getNotifyOptions } from "./index.js";
+import { getAntiState, updateAntiConfig, getNotifyOptions, punishMember } from "./index.js";
 import { extractTextFromImage } from "./anti-link.js";
 import { imageBufferCache } from "../../utils/image-buffer-cache.js";
 import { analyzeAdImageWithGemini } from "../api-crawl/assistant-ai/gemini.js";
@@ -232,8 +232,8 @@ export async function antiAds(api, message, isAdminBox, groupSettings, botIsAdmi
   if (rec.count >= cfg.maxViolations && botIsAdminBox && senderId !== botId) {
     adViolations.delete(userKey);
     try {
-      await api.blockUsers(threadId, [senderId]);
-      if (getNotifyOptions().warnOnDelete) {
+      const punished = await punishMember(api, threadId, [senderId]);
+      if (punished !== "none" && getNotifyOptions().warnOnDelete) {
         await api.sendMessage(
           {
             msg: `🚫 Thành viên [ ${senderName} ] đã bị chặn khỏi nhóm vì gửi ${detection.reason}!`,

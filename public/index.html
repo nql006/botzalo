@@ -664,6 +664,17 @@
                   <span class="switch-slider"></span>
                 </span>
               </label>
+              <label class="toggle-row">
+                <span class="toggle-text">
+                  <strong>Hình phạt khi tái phạm</strong>
+                  <span>Chặn thành viên / Xóa thành viên khỏi nhóm / Chỉ xóa tin nhắn (không chặn, không xóa người)</span>
+                </span>
+                <select id="optPunishAction" style="min-width:170px">
+                  <option value="block">Chặn thành viên</option>
+                  <option value="kick">Xóa thành viên</option>
+                  <option value="none">Chỉ xóa tin nhắn</option>
+                </select>
+              </label>
             </div>
           </div>
 
@@ -2213,6 +2224,7 @@
         notify: {
           warnOnDelete: document.getElementById("optWarnOnDelete").checked,
           notifyOnToggle: document.getElementById("optNotifyOnToggle").checked,
+          punishAction: document.getElementById("optPunishAction").value,
         },
         spam: {
           maxMessages: Number(document.getElementById("spMaxMsgs").value),
@@ -2250,6 +2262,7 @@
       if (!st) return;
       document.getElementById("optWarnOnDelete").checked = st.notify.warnOnDelete;
       document.getElementById("optNotifyOnToggle").checked = st.notify.notifyOnToggle;
+      document.getElementById("optPunishAction").value = st.notify.punishAction || "block";
       document.getElementById("spMaxMsgs").value = st.spam.maxMessages;
       document.getElementById("spTimeSec").value = st.spam.timeWindowSec;
       document.getElementById("spRepThresh").value = st.spam.repeatedThreshold;
@@ -2349,6 +2362,7 @@
           notify: {
             warnOnDelete: d.notifyOptions ? d.notifyOptions.warnOnDelete !== false : true,
             notifyOnToggle: d.notifyOptions ? d.notifyOptions.notifyOnToggle !== false : true,
+            punishAction: d.notifyOptions && d.notifyOptions.punishAction ? d.notifyOptions.punishAction : "block",
           },
           spam: {
             maxMessages: d.antiSpam?.maxMessages ?? 3,

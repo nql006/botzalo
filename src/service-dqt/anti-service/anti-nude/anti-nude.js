@@ -16,7 +16,7 @@ import { tempDir } from "../../../utils/io-json.js";
 import { isInWhiteList } from "../white-list.js";
 import { removeMention } from "../../../utils/format-util.js";
 import { getVideoMetadata } from "../../../api-zalo/utils.js";
-import { getAntiState, updateAntiConfig } from "../index.js";
+import { getAntiState, updateAntiConfig, punishMember } from "../index.js";
 import { imageBufferCache } from "../../../utils/image-buffer-cache.js";
 
 const blockedUsers = new Set();
@@ -305,7 +305,8 @@ export async function antiNude(api, message, isAdminBox, groupSettings, botIsAdm
 async function handleNudeContent(api, message, threadId, senderId, senderName) {
   try {
     await api.deleteMessage(message, false);
-    await api.blockUsers(threadId, [senderId]);
+    const punished = await punishMember(api, threadId, [senderId]);
+    if (punished === "none") return;
     blockedUsers.add(senderId);
 
     const groupInfo = await getGroupInfoData(api, threadId);
