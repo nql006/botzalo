@@ -57,7 +57,7 @@ import {
   writeCommandConfig,
 } from "../utils/io-json.js";
 import { MessageType } from "../api-zalo/models/Message.js";
-import { sendBulkMessage, stopBulkMessage } from "./bulk-message.js";
+import { sendBulkMessage, stopBulkMessage, isBulkRunning } from "./bulk-message.js";
 import { changeStatusConfig } from "./change-status-config.js";
 import { runSendTaskNow } from "../service-dqt/scheduler/scheduler.js";
 import {
@@ -1010,6 +1010,10 @@ export async function startWebServer(api) {
   let stopDirectJob = false;
   let directJobRunning = false;
 
+  app.get("/api/jobs/status", requireAuth, (req, res) => {
+    res.json({ ok: true, friend: friendJobRunning, direct: directJobRunning, bulk: isBulkRunning() });
+  });
+
   app.post("/api/direct/stop", requireAuth, (req, res) => {
     stopDirectJob = true;
     res.json({ ok: true, message: "Đã gửi lệnh dừng nhắn tin." });
@@ -1531,7 +1535,8 @@ export async function startWebServer(api) {
 
     socket.on("startBulkMessage", async (data) => {
       try {
-        await sendBulkMessage(api, socket, data);
+        await sendBulkMessage(api, socket, { ...data, filePaths: [...filePaths] });
+        filePaths = [];
       } catch {
         socket.emit("error", "Không thể bắt đầu gửi tin nhắn hàng loạt");
       }
