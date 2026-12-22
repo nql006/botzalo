@@ -1,8 +1,11 @@
 import axios from "axios";
 import fs from "fs";
 import path from "path";
+import { execFile } from "child_process";
+import { pipeline } from "stream/promises";
+import { promisify } from "util";
+import ffprobeInstaller from "@ffprobe-installer/ffprobe";
 import { getGlobalPrefix } from "../../../service.js";
-import { checkExstentionFileRemote, deleteFile, downloadFile, execAsync, uploadTempFile } from "../../../../utils/util.js";
 import { MessageMention } from "../../../../api-zalo/index.js";
 import { tempDir } from "../../../../utils/io-json.js";
 import { removeMention } from "../../../../utils/format-util.js";
@@ -11,121 +14,106 @@ import { isAdmin } from "../../../../index.js";
 import { convertToWebp } from "./create-webp.js";
 import { removeBackground } from "../../../utilities/remove-background.js";
 
-/**
- * Kiểm tra URL có phải là media hợp lệ Không
- */
-async function isValidMediaUrl(url) {
+const execFileAsync = promisify(execFile);
+const stickerFormats = {
+  mov: "mp4",
+  matroska: "webm",
+  png_pipe: "png",
+  apng: "png",
+  jpeg_pipe: "jpg",
+  gif: "gif",
+  gif_pipe: "gif",
+  webp_pipe: "webp",
+};
+
+function parseMediaUrl(value) {
+  if (typeof value !== "string") return null;
+
   try {
-    const ext = await checkExstentionFileRemote(url);
-    if (!ext) {
-      return {
-        isValid: false,
-        isVideo: false,
-      };
+    const url = value.trim().replace(/\\\//g, "/");
+    // Chỉ giải mã URL được mã hóa toàn bộ để giữ nguyên tham số của URL ký sẵn.
+    const mediaUrl = /^https?%3a%2f%2f/i.test(url) ? decodeURIComponent(url) : url;
+    const parsed = new URL(mediaUrl);
+    if (["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password) {
+      return mediaUrl;
     }
-    if (ext === "mp4" || ext === "mov" || ext === "webm") {
-      return {
-        isValid: true,
-        isVideo: true,
-      };
-    } else if (ext === "png" || ext === "jpg" || ext === "jpeg" || ext === "gif" || ext === "webp") {
-      return {
-        isValid: true,
-        isVideo: false,
-      };
-    } else {
-      return {
-        isValid: false,
-        isVideo: false,
-      };
-    }
+  } catch {}
+
+  return null;
+}
+
+async function getStickerMediaExtension(filePath) {
+  const ffprobeBin = process.env.FFPROBE_PATH || ffprobeInstaller.path || "ffprobe";
+  try {
+    const { stdout } = await execFileAsync(ffprobeBin, [
+      "-v", "error",
+      "-protocol_whitelist", "file",
+      "-format_whitelist", Object.keys(stickerFormats).join(","),
+      "-select_streams", "V:0",
+      "-show_entries", "stream=codec_type:format=format_name",
+      "-of", "json",
+      "-i", filePath,
+    ], { timeout: 10000, windowsHide: true });
+    const metadata = JSON.parse(stdout);
+    const format = metadata.format?.format_name?.split(",")[0];
+    return metadata.streams?.length ? stickerFormats[format] : null;
   } catch (error) {
-    console.error("Lỗi khi kiểm tra URL:", error);
-    return {
-      isValid: false,
-      isVideo: false,
-    };
+    if (error.code === 1) return null;
+    throw error;
   }
 }
 
 /**
- * Xử lý tạo và gửi sticker từ URL hoặc local path
+ * Xử lý tạo và gửi sticker từ tệp đã tải
  */
-async function processAndSendSticker(api, message, mediaSource) {
+async function processAndSendSticker(api, message, pathSticker) {
   const senderName = message.data.dName;
   const senderId = message.data.uidFrom;
-  let pathSticker = path.join(tempDir, `sticker_${Date.now()}.templink`);
-  let pathWebp = path.join(tempDir, `sticker_${Date.now()}.webp`);
-  let pathPng = path.join(tempDir, `sticker_${Date.now()}.png`);
-  let isLocalFile = false;
+  const workDir = path.dirname(pathSticker);
+  const pathWebp = path.join(workDir, "sticker.webp");
+  const pathPng = path.join(workDir, "preview.png");
 
+  await convertToWebp(pathSticker, pathWebp);
+
+  // Tạo ảnh tĩnh PNG để Zalo hiển thị ảnh xem trước của sticker.
+  let staticUrl = null;
   try {
-    try {
-      await fs.promises.access(mediaSource);
-      isLocalFile = true;
-    } catch {
-      isLocalFile = false;
-    }
+    const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
+    await execFileAsync(ffmpegBin, [
+      "-y", "-i", pathSticker, "-vframes", "1",
+      "-vf", "scale=512:512:force_original_aspect_ratio=decrease", pathPng,
+    ], { windowsHide: true });
+    const uploadPng = await api.uploadAttachment([pathPng], message.threadId, message.type);
+    staticUrl = uploadPng?.[0]?.hdUrl || uploadPng?.[0]?.normalUrl || uploadPng?.[0]?.fileUrl || null;
+  } catch {}
 
-    if (!isLocalFile) {
-      const ext = await checkExstentionFileRemote(mediaSource);
-      pathSticker = path.join(tempDir, `sticker_${Date.now()}.${ext}`);
-      await downloadFile(mediaSource, pathSticker);
-    } else {
-      pathSticker = mediaSource;
-    }
+  const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
+  const stickerData = await getVideoMetadata(pathWebp).catch(() => ({ width: 512, height: 512 }));
+  const webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
+  const finalStaticUrl = staticUrl || webpUrl;
 
-    await convertToWebp(pathSticker, pathWebp);
-
-    // Tao anh tinh PNG de lam staticImgUrl hop le cho Zalo (tranh loi hien icon mat cuoi xam)
-    let staticUrl = null;
-    try {
-      const ffmpegBin = process.env.FFMPEG_PATH || "ffmpeg";
-      await execAsync(`"${ffmpegBin}" -y -i "${pathSticker}" -vframes 1 -vf "scale=512:512:force_original_aspect_ratio=decrease" "${pathPng}"`);
-      if (fs.existsSync(pathPng)) {
-        const uploadPng = await api.uploadAttachment([pathPng], message.threadId, message.type);
-        staticUrl = uploadPng?.[0]?.hdUrl || uploadPng?.[0]?.normalUrl || uploadPng?.[0]?.fileUrl || null;
-      }
-    } catch {}
-
-    // Upload truc tiep ca anh tinh PNG va WebP len Zalo CDN
-    const linkUploadZalo = await api.uploadAttachment([pathWebp], message.threadId, message.type);
-    const stickerData = await getVideoMetadata(pathWebp).catch(() => ({ width: 512, height: 512 }));
-    const webpUrl = linkUploadZalo?.[0]?.fileUrl || linkUploadZalo?.[0]?.normalUrl || staticUrl;
-    const finalStaticUrl = staticUrl || webpUrl;
-
-    if (!finalStaticUrl || !webpUrl) {
-      throw new Error("Không upload được sticker lên Zalo CDN.");
-    }
-
-    await api.sendCustomSticker(
-      message,
-      finalStaticUrl,
-      webpUrl,
-      stickerData.width || 512,
-      stickerData.height || 512
-    );
-
-    await api.sendMessage(
-      {
-        msg: `${senderName} Sticker của bạn đây!`,
-        quote: message,
-        mentions: [MessageMention(senderId, senderName.length, 0)],
-        ttl: 300000,
-      },
-      message.threadId,
-      message.type
-    );
-
-    return true;
-  } catch (error) {
-    console.error("Lỗi khi xử lý sticker:", error);
-    throw error;
-  } finally {
-    if (!isLocalFile) await deleteFile(pathSticker);
-    await deleteFile(pathWebp);
-    await deleteFile(pathPng);
+  if (!finalStaticUrl || !webpUrl) {
+    throw new Error("Không upload được sticker lên Zalo CDN.");
   }
+
+  await api.sendCustomSticker(
+    message,
+    finalStaticUrl,
+    webpUrl,
+    stickerData.width || 512,
+    stickerData.height || 512
+  );
+
+  await api.sendMessage(
+    {
+      msg: `${senderName} Sticker của bạn đây!`,
+      quote: message,
+      mentions: [MessageMention(senderId, senderName.length, 0)],
+      ttl: 300000,
+    },
+    message.threadId,
+    message.type
+  );
 }
 
 /**
@@ -136,11 +124,10 @@ export async function handleStickerCommand(api, message) {
   const senderName = message.data.dName;
   const senderId = message.data.uidFrom;
   const threadId = message.threadId;
-  const isAdminLevelHighest = isAdmin(senderId);
   const isAdminBot = isAdmin(senderId, threadId);
   const content = removeMention(message);
   const prefix = getGlobalPrefix();
-  const tempPath = path.join(tempDir, `sticker_${Date.now()}.png`);
+  let workDir;
 
   if (!quote) {
     await api.sendMessage(
@@ -172,8 +159,12 @@ export async function handleStickerCommand(api, message) {
   }
 
   try {
-    const attachData = JSON.parse(attach);
-    const mediaUrl = attachData.hdUrl || attachData.href;
+    const attachData = typeof attach === "string" ? JSON.parse(attach) : attach;
+    const quoteType = String(quote.cliMsgType ?? quote.msgType);
+    const isVideoQuote = quoteType === "44" || quoteType === "chat.video.msg";
+    const originalUrls = [attachData?.videoUrl, attachData?.href, attachData?.oriUrl, attachData?.normalUrl];
+    const mediaUrls = isVideoQuote ? [...originalUrls, attachData?.hdUrl] : [attachData?.hdUrl, ...originalUrls];
+    const mediaUrl = mediaUrls.map(parseMediaUrl).find(Boolean);
 
     if (!mediaUrl) {
       await api.sendMessage(
@@ -189,11 +180,20 @@ export async function handleStickerCommand(api, message) {
       return;
     }
 
-    const decodedUrl = decodeURIComponent(mediaUrl.replace(/\\\//g, "/"));
+    workDir = await fs.promises.mkdtemp(path.join(tempDir, "sticker_"));
+    const downloadPath = path.join(workDir, "download");
+    const signal = AbortSignal.timeout(25000);
+    const response = await axios.get(mediaUrl, {
+      responseType: "stream",
+      signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      },
+    });
+    await pipeline(response.data, fs.createWriteStream(downloadPath), { signal });
 
-    const mediaCheck = await isValidMediaUrl(decodedUrl);
-    if (!mediaCheck.isValid) {
-      console.error("URL Không hợp lệ:", decodedUrl);
+    const extension = await getStickerMediaExtension(downloadPath);
+    if (!extension) {
       await api.sendMessage(
         {
           msg: `${senderName}, URL trong tin nhắn bạn reply Không phải là ảnh, GIF hoặc video hợp lệ.`,
@@ -207,7 +207,7 @@ export async function handleStickerCommand(api, message) {
       return;
     }
 
-    const isVideo = mediaCheck.isVideo;
+    const isVideo = extension === "mp4" || extension === "webm";
     const isXoaPhong = content.includes("xp");
 
     if (isXoaPhong && isVideo) {
@@ -224,7 +224,7 @@ export async function handleStickerCommand(api, message) {
       return;
     }
 
-    if (!isAdminBot && mediaCheck.isVideo) {
+    if (!isAdminBot && isVideo) {
       await api.sendMessage(
         {
           msg: `${senderName}, Đại ca tao Không cho phép thành viên tạo sticker video.`,
@@ -250,7 +250,7 @@ export async function handleStickerCommand(api, message) {
     );
 
     if (isXoaPhong) {
-      const imageData = await removeBackground(decodedUrl);
+      const imageData = await removeBackground(mediaUrl);
       if (!imageData) {
         await api.sendMessage(
           {
@@ -264,16 +264,19 @@ export async function handleStickerCommand(api, message) {
         );
         return;
       }
-      fs.writeFileSync(tempPath, imageData);
+      const tempPath = path.join(workDir, "background-removed.png");
+      await fs.promises.writeFile(tempPath, imageData);
       await processAndSendSticker(api, message, tempPath);
     } else {
-      await processAndSendSticker(api, message, decodedUrl);
+      const pathSticker = path.join(workDir, `source.${extension}`);
+      await fs.promises.rename(downloadPath, pathSticker);
+      await processAndSendSticker(api, message, pathSticker);
     }
   } catch (error) {
-    console.error("Lỗi khi xử lý lệnh sticker:", error);
+    console.error("Lỗi khi xử lý lệnh sticker:", error.code || error.name);
     await api.sendMessage(
       {
-        msg: `${senderName} Lỗi Khi Xử Lý Lệnh Sticker -> ${error.message}`,
+        msg: `${senderName}, Không tải hoặc xử lý được nội dung tạo sticker. Nếu video hoặc ảnh đã hết hạn, hãy gửi lại rồi dùng lệnh ${prefix}sticker.`,
         quote: message,
         mentions: [MessageMention(senderId, senderName.length, 0)],
         ttl: 30000,
@@ -282,6 +285,10 @@ export async function handleStickerCommand(api, message) {
       message.type
     );
   } finally {
-    await deleteFile(tempPath);
+    if (workDir) {
+      await fs.promises.rm(workDir, { recursive: true, force: true, maxRetries: 3 }).catch((error) => {
+        console.error("Lỗi khi dọn tệp tạm của sticker:", error.code);
+      });
+    }
   }
 }
