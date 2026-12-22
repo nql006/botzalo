@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import fs from "fs";
 import path from "path";
 
@@ -297,7 +298,7 @@ export async function handleYoutubeCommand(api, message, aliasCommand) {
         } else {
           const object = {
             caption:
-              `Chờ bé lấy ${qualityText === "audio" ? "nhạc" : "video"} một chút, xong bé gọi cho hay.\n\n` +
+              `Chờ ${getBotPronouns(message).self} lấy ${qualityText === "audio" ? "nhạc" : "video"} một chút nhé.\n\n` +
               `⏳ ${videoInfo.title}\n📊 Chất lượng: ${qualityText}`,
           };
           await sendMessageProcessingRequest(api, message, object, timeNotify);
@@ -384,7 +385,7 @@ export async function handleYoutubeCommand(api, message, aliasCommand) {
       return await sendMessageWarningRequest(api, message, object, 30000);
     }
 
-    let videoListText = "Đây là danh sách video tôi tìm thấy từ Youtube:\n";
+    let videoListText = `Đây là danh sách video ${getBotPronouns(message).self} tìm thấy từ YouTube:\n`;
     videoListText += "Hãy trả lời tin nhắn này với số thứ tự video bạn muốn xem!\n";
     videoListText += "\nVD: 1 hoặc 1 audio";
 
@@ -683,7 +684,7 @@ export async function handleSendMediaYoutube(api, message, video, qualityParam, 
   } else {
     const object = {
       caption:
-        `Chờ bé lấy ${qualityText === "audio" ? "nhạc" : "video"} một chút, xong bé gọi cho hay.\n\n` +
+        `Chờ ${getBotPronouns(message).self} lấy ${qualityText === "audio" ? "nhạc" : "video"} một chút nhé.\n\n` +
         `⏳ ${video.title}\n📊 Chất lượng: ${qualityText}`,
     };
     await sendMessageProcessingRequest(api, message, object, timeNotify);

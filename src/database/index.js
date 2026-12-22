@@ -21,7 +21,7 @@ async function loadConfig() {
     "json-data",
     "database-config.json"
   );
-  const configFile = await fs.readFile(configPath, "utf8");
+  const configFile = await fs.readFile(process.env.SRCBOT_DATABASE_CONFIG || configPath, "utf8");
   return JSON.parse(configFile);
 }
 

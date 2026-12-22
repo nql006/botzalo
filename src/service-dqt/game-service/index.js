@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../utils/bot-pronouns.js";
 import { MessageType } from "zlbotdqt";
 import Big from "big.js";
 import {
@@ -517,7 +518,7 @@ export async function handleLoginPlayer(api, message, groupSettings) {
     await api.deleteMessage(message, false).catch(console.error);
     const result = {
       success: false,
-      message: `Vì lý do bảo mật, bạn Không thể đăng nhập tài khoản trong nhóm!\nVui lòng nhắn riêng cho tôi để đăng nhập tài khoản.`,
+      message: `Vì lý do bảo mật, bạn Không thể đăng nhập tài khoản trong nhóm!\nVui lòng nhắn riêng cho ${getBotPronouns(message).self} để đăng nhập tài khoản.`,
     };
     await sendMessageFromSQL(api, message, result, true, 300000);
     return;
@@ -575,7 +576,7 @@ export async function handleRegisterPlayer(api, message, groupSettings) {
     await api.deleteMessage(message, false).catch(console.error);
     const result = {
       success: false,
-      message: `Vì lý do bảo mật, bạn Không thể đăng ký tài khoản trong nhóm!\nVui lòng nhắn riêng cho tôi để đăng ký tài khoản.`,
+      message: `Vì lý do bảo mật, bạn Không thể đăng ký tài khoản trong nhóm!\nVui lòng nhắn riêng cho ${getBotPronouns(message).self} để đăng ký tài khoản.`,
     };
     await sendMessageFromSQL(api, message, result, true, 300000);
     return;

@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import axios from "axios";
 import { getGlobalPrefix } from "../../service.js";
 import { getContent } from "../../../utils/format-util.js";
@@ -61,7 +62,7 @@ async function sendSimsimiReply(api, message, threadId, simsimiReply) {
 
 async function sendErrorMessage(api, message, threadId) {
   await api.sendMessage(
-    { msg: "Xin lỗi, tôi Không thể trả lời lúc này. Vui lòng thử lại sau.", quote: message },
+    { msg: `Xin lỗi, ${getBotPronouns(message).self} không thể trả lời lúc này. Vui lòng thử lại sau.`, quote: message },
     threadId,
     message.type
   );

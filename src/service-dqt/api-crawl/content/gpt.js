@@ -1,6 +1,7 @@
 import axios from "axios";
 import { getGlobalPrefix } from "../../service.js";
 import { getContent } from "../../../utils/format-util.js";
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import { sendMessageComplete, sendMessageFailed, sendMessageQuery, sendMessageStateQuote } from "../../chat-zalo/chat-style/chat-style.js";
 import { API_KEY_HUNGDEV } from "../api-hungdev/aio-downlink.js";
 
@@ -37,7 +38,9 @@ export async function askGPTCommand(api, message, aliasCommand) {
   }
 
   try {
-    const replyText = await callGPTAPI(question);
+    const { self, recipient } = getBotPronouns(message);
+    const request = `Khi trò chuyện trực tiếp, hãy xưng "${self}" và gọi người hỏi là "${recipient}". Giữ nguyên câu trích dẫn, mã nguồn và phần cần dịch nếu có.\n\nCâu hỏi: ${question}`;
+    const replyText = await callGPTAPI(request);
 
     if (!replyText) {
       throw new Error("Không nhận được phản hồi từ API");

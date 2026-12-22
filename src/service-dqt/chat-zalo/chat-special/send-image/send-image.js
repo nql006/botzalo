@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../../utils/bot-pronouns.js";
 import fs from "fs";
 import path from "path";
 import axios from "axios";
@@ -291,7 +292,7 @@ export async function sendImage(api, message, type) {
     console.error(`Lỗi trong quá trình xử lý: ${error.message}`);
     await api.sendMessage(
       {
-        msg: "Gãy API mẹ òi, bảo mấy Đại Ca lấp api khác cho bé!",
+        msg: `API đang lỗi nên ${getBotPronouns(message).self} chưa lấy ảnh được!`,
         quote: message,
         ttl: 30000,
       },

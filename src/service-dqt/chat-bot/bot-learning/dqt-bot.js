@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import fs from "fs";
 import path from "path";
 import { getGroupName } from "../../info-service/group-info.js";
@@ -473,7 +474,7 @@ export async function handleLearnCommand(api, message, groupSettings) {
       const success = await learnNewResponse(api, threadId, question, answer);
 
       if (success) {
-        const caption = `Đã thêm câu trả lời mới thành công. Khi người dùng nhắc đến "${question}", tôi có thể trả lời: "${answer}"`;
+        const caption = `Đã thêm câu trả lời mới thành công. Khi người dùng nhắc đến "${question}", ${getBotPronouns(message).self} có thể trả lời: "${answer}"`;
         await sendMessageComplete(api, message, caption);
       } else {
         const caption = `Câu trả lời "${answer}" đã tồn tại cho câu hỏi "${question}"`;

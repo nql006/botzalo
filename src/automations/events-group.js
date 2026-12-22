@@ -126,7 +126,7 @@ export async function gruopEvents(api, event) {
         const userInfo = await getUserInfoData(api, userId);
 
         if (threadSettings.welcomeImage === true) {
-          const imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName);
+          const imagePath = await cv.createWelcomeImage(userInfo, groupName, groupType, userActionName, isAdmin(userId, threadId));
           await sendGroupMessage(api, threadId, imagePath, "");
           await cv.clearImagePath(imagePath);
         } else {

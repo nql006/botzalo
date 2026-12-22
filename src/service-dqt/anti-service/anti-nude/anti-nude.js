@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import path from "path";
 
 import canvas from "canvas";
@@ -265,7 +266,7 @@ export async function antiNude(api, message, isAdminBox, groupSettings, botIsAdm
             await api.sendMessage(
               {
                 msg:
-                  `⚠️ ${senderName}!\nUầy bạn ơi, cái này múp quá, tôi phải giấu thôi... (Độ nhạy cảm: ${Math.max(nsfw_prob, 50)}%).`,
+                  `⚠️ ${senderName}!\n${getBotPronouns(message).selfCapitalized} đã ẩn nội dung này. (Độ nhạy cảm: ${Math.max(nsfw_prob, 50)}%).`,
                 mentions: [MessageMention(senderId, senderName.length, "⚠️ ".length)],
                 quote: message,
                 ttl: 30000,
@@ -282,8 +283,8 @@ export async function antiNude(api, message, isAdminBox, groupSettings, botIsAdm
               {
                 msg:
                   `⚠️ Cảnh cáo ${senderName}!\n` +
-                  `Đại Ca tao cấm gửi nội dung nhạy cảm!!! (Độ nhạy cảm: ${Math.max(nsfw_prob, 50)}%).` +
-                  `\nVi phạm nhiều lần, tao đá khỏi box!`,
+                  `Quản trị bot cấm gửi nội dung nhạy cảm! (Độ nhạy cảm: ${Math.max(nsfw_prob, 50)}%).` +
+                  `\nVi phạm nhiều lần, ${getBotPronouns(message).self} sẽ mời ra khỏi nhóm!`,
                 mentions: [MessageMention(senderId, senderName.length, "⚠️ Cảnh cáo ".length)],
                 quote: message,
                 ttl: 30000,

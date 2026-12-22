@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../../utils/bot-pronouns.js";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
@@ -10,7 +11,6 @@ import { MessageMention } from "../../../../api-zalo/index.js";
 import { tempDir } from "../../../../utils/io-json.js";
 import { removeMention } from "../../../../utils/format-util.js";
 import { getVideoMetadata } from "../../../../api-zalo/utils.js";
-import { isAdmin } from "../../../../index.js";
 import { convertToWebp } from "./create-webp.js";
 import { removeBackground } from "../../../utilities/remove-background.js";
 
@@ -106,7 +106,7 @@ async function processAndSendSticker(api, message, pathSticker) {
 
   await api.sendMessage(
     {
-      msg: `${senderName} Sticker của bạn đây!`,
+      msg: `${senderName} ${getBotPronouns(message).selfCapitalized} làm xong sticker rồi nhé!`,
       quote: message,
       mentions: [MessageMention(senderId, senderName.length, 0)],
       ttl: 300000,
@@ -123,8 +123,7 @@ export async function handleStickerCommand(api, message) {
   const quote = message.data.quote;
   const senderName = message.data.dName;
   const senderId = message.data.uidFrom;
-  const threadId = message.threadId;
-  const isAdminBot = isAdmin(senderId, threadId);
+  const { self } = getBotPronouns(message);
   const content = removeMention(message);
   const prefix = getGlobalPrefix();
   let workDir;
@@ -224,23 +223,9 @@ export async function handleStickerCommand(api, message) {
       return;
     }
 
-    if (!isAdminBot && isVideo) {
-      await api.sendMessage(
-        {
-          msg: `${senderName}, Đại ca tao Không cho phép thành viên tạo sticker video.`,
-          quote: message,
-          mentions: [MessageMention(senderId, senderName.length, 0)],
-          ttl: 30000,
-        },
-        message.threadId,
-        message.type
-      );
-      return;
-    }
-
     await api.sendMessage(
       {
-        msg: `${senderName} Ok, đang tạo sticker, chờ bố một chút!`,
+        msg: `${senderName} Chờ ${self} tạo sticker một chút nhé!`,
         quote: message,
         mentions: [MessageMention(senderId, senderName.length, 0)],
         ttl: 6000,

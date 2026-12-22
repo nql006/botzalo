@@ -213,7 +213,7 @@ export async function createWelcomeImage(userInfo, groupName, groupType, userAct
     userInfo,
     {
       title: `${groupName}`,
-      userName: `Chào mừng ${isAdmin ? "Đại Ca " : ""}${userName}`,
+      userName: `Chào mừng ${isAdmin ? "bố " : "con "}${userName}`,
       subtitle: `Đã Tham Gia ${groupType ? (groupType === 2 ? "Cộng Đồng" : "Nhóm") : "Nhóm"}`,
       author: `${authorText}`,
     },
@@ -227,7 +227,7 @@ export async function createGoodbyeImage(userInfo, groupName, groupType, isAdmin
     userInfo,
     {
       title: "Member Left The Group",
-      userName: `${isAdmin ? "Đại Ca " : ""}${userName}`,
+      userName: `${isAdmin ? "Bố " : "Con "}${userName}`,
       subtitle: `Vừa rời khỏi ${groupType ? (groupType === 2 ? "Cộng Đồng" : "Nhóm") : "Nhóm"}`,
       author: `${groupName}`
     },
@@ -238,7 +238,7 @@ export async function createGoodbyeImage(userInfo, groupName, groupType, isAdmin
 export async function createKickImage(userInfo, groupName, groupType, gender, userActionName, isAdmin) {
   const userName = userInfo.name || "";
   const genderText = gender === 0 ? "Thằng" : gender === 1 ? "Con" : "Thằng";
-  let userNameText = isAdmin ? `Đại Ca ${userName}` : `${genderText} Oắt Con ${userName}`;
+  let userNameText = isAdmin ? `Bố ${userName}` : `${genderText} Oắt Con ${userName}`;
   return createImage(
     userInfo,
     {
@@ -254,7 +254,7 @@ export async function createKickImage(userInfo, groupName, groupType, gender, us
 export async function createBlockImage(userInfo, groupName, groupType, gender, userActionName, isAdmin) {
   const userName = userInfo.name || "";
   const genderText = gender === 0 ? "Thằng" : gender === 1 ? "Con" : "Thằng";
-  let userNameText = isAdmin ? `Đại Ca ${userName}` : `${genderText} Oắt Con ${userName}`;
+  let userNameText = isAdmin ? `Bố ${userName}` : `${genderText} Oắt Con ${userName}`;
   return createImage(
     userInfo,
     {

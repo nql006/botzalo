@@ -3,6 +3,7 @@ node_modules/
 
 # Sensitive credentials & live VPS runtime configs (khong push len Git)
 assets/config.json
+assets/json-data/database-linux.json
 assets/data/list_admin.json
 assets/data/group_settings.json
 assets/web-config/panel-config.json

@@ -51,7 +51,7 @@ export async function superCheckBox(api, message, isSelf, botIsAdminBox, isAdmin
     if (shouldKick && botIsAdminBox && !isAdminBox) {
       await api.sendMessage(
         {
-          msg: `${senderName} M có 3s để chăn chối.`,
+          msg: `${senderName} Bố sẽ chặn con sau 3 giây vì tag quá nhiều.`,
           quote: message,
           mentions: [MessageMention(senderId, senderName.length, 0)]
         },
@@ -68,7 +68,7 @@ export async function superCheckBox(api, message, isSelf, botIsAdminBox, isAdmin
     } else {
       await api.sendMessage(
         {
-          msg: `${senderName} Tag lol gì tag lắm vậy. tag kiểu đấy phát nữa là bố Bạn sútlên phường!`,
+          msg: `${senderName} Con đừng tag dồn dập nữa nhé. Nếu tiếp tục, bố sẽ chặn!`,
           quote: message,
           mentions: [MessageMention(senderId, senderName.length, 0)]
         },
@@ -217,7 +217,7 @@ async function sendFriendRequestToGroupMembers(api, groupInfo, idBot, message) {
   for (const id of memberIds) {
     if (id == idBot) continue;
     try {
-      await api.sendFriendRequest(id, "Xin Chào, Mình quen biết bạn qua nhóm chung, xin phép được kết bạn nhé");
+      await api.sendFriendRequest(id, "Xin chào, xin phép kết bạn qua nhóm chung nhé!");
       console.log(`Đã gửi yêu cầu kết bạn đến ${id}`);
       count++;
     } catch (error) {

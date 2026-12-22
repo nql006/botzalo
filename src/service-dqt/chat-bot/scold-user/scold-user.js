@@ -2,6 +2,7 @@ import { getUserInfoData } from "../../info-service/user-info.js";
 import { isAdmin } from "../../../index.js";
 import { getGlobalPrefix } from "../../service.js";
 import { removeMention } from "../../../utils/format-util.js";
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 
 const scoldUsers = new Map();
 let isScoldingActive = false;
@@ -15,7 +16,7 @@ export async function scoldUser(api, message) {
   if (content.toLowerCase() === `${prefix}scold tha`) {
     if (isAdmin(senderId, threadId) && isScoldingActive) {
       isScoldingActive = false;
-      api.sendMessage({ msg: "Dạ Đại Ca em sẽ tha cho nó.", quote: message }, threadId, message.type);
+      api.sendMessage({ msg: "Dạ bố, con sẽ dừng.", quote: message }, threadId, message.type);
       return;
     }
   }
@@ -39,7 +40,8 @@ export async function scoldUser(api, message) {
   }
 
   if (!message.data.mentions || message.data.mentions.length === 0) {
-    await api.sendMessage({ msg: ":D Đại Ca muốn em chửi ai? 🚀", quote: message }, threadId, message.type);
+    const { self, recipientCapitalized } = getBotPronouns(message);
+    await api.sendMessage({ msg: `${recipientCapitalized} muốn ${self} mắng ai? 🚀`, quote: message }, threadId, message.type);
     return;
   }
 
@@ -67,50 +69,50 @@ export async function scoldUser(api, message) {
   }
 
   const scoldMessages = [
-    "Bạn ra đây tao bảo, hiện hồn nhanh con chó",
-    "Hiện hồn nhanh Không tao đốt nhà Bạn giờ",
-    "Địt mẹ Bạn bố nói tử tế mà Không dậy à",
-    "Nhanh ra chửi nhau với tao",
-    "Tao ném trứng thối đổ dầu đổ xăng vào nhà Bạn giờ",
+    "Con ra đây bố bảo, hiện hồn nhanh",
+    "Con dậy chưa, bố gọi nãy giờ",
+    "Bố nói tử tế mà con vẫn chưa dậy à",
+    "Nhanh ra đấu khẩu với bố",
+    "Bố chờ con trả lời nãy giờ",
     "Hoá ra cũng chỉ là con chó mang hình dáng người",
     "Làm người thì khó, làm chó thì dễ ..!!",
     "Đừng tỏ vẻ máu liều nhiều hơn máu não",
     "Đụ con đĩ mẹ Bạn",
     "Con chó Bạn đứng lên đi",
-    "Địt mẹ bố gọi Không nghe à",
+    "Bố gọi mà con không nghe à",
     "Hiện hồn đi thằng mặt lồn",
-    "Đĩ mẹ Bạn ra đây bô xem nào",
-    "Tao ném trứng thối đổ dầu đổ xăng vào nhà Bạn giờ",
-    "Bố Bạn bắn rap chết cụ Bạn giờ",
-    "Vậy thì xin mời nghe tao rap địt chết cả lò Bạn nhà con",
-    "Đầu tiên tao xin phép địt từ trên xuống dưới con",
-    "Tao địt từ lỗ lồn đến lỗ nhị con lồn",
+    "Con ra đây bố xem nào",
+    "Con định im lặng tới bao giờ?",
+    "Bố sắp đọc rap cho con nghe",
+    "Vậy thì mời con nghe bố rap",
+    "Bố bắt đầu màn cà khịa đây",
+    "Con nghe cho kỹ, bố chưa nói xong",
     "Lồn thì to như lồn trâu thủ dâm ống cống ấy nhé con",
-    "Tao địt chắc 2 thằng như tao chưa đủ lấp cái lỗ lồn nhà Bạn đâu",
+    "Bố nói hai lần rồi mà con vẫn im à?",
     "Đụ con đĩ mẹ Bạn",
     "Thằng óc cức",
     "Mẹ m đẻ m ra đau lồn chứ được con cặc gì",
     "Con mẹ Bạn đẻ m ra đau lồn chứ được con cặc gì",
     "...",
-    "Tao địt mẹ Bạn đến mấy lần rồi con",
+    "Bố gọi con đến mấy lần rồi",
     "Tinh trùng khuyết tật",
     "Hồi đó ba Bạn Không dùng bao nên lòi ra thằng mặt cặc như Bạn đó",
     "Con mẹ Bạn",
     "Thằng lồn óc chó",
     "Thứ súc vật",
-    "Tao là bố của mẹ Bạn",
+    "Bố vẫn đang chờ con lên tiếng",
     "Chửi chết con mẹ Bạn luôn",
     "Có giỏi thì bơi ra chửi tay đôi đi thằng lồn",
-    "Bạn nghĩ gì mà động vào Đại Ca tao",
+    "Con nghĩ gì mà động vào quản trị bot?",
     "Loại rác rưỡi như Bạn thì Không có tuổi",
     "Bạn có phải con chó Không?",
     "Người Không thể ngu vậy được",
     "Cút con mẹ Bạn đi...",
     "Thứ lồn, đỉ mẹ Bạn",
     "Bạn động nhầm người rồi con chó ạ",
-    "Bố Bạn chấp, thứ súc sinh đội lớp thú",
+    "Bố chấp con một lượt đấy",
     "Chửi chết mẹ Bạn luôn",
-    "Lần sau gặp Đại Ca tao thì né xa ra, địt mẹ Bạn"
+    "Lần sau gặp quản trị bot thì con nhớ nói chuyện tử tế"
   ];
 
   scoldUsers.set(userId, true);
@@ -122,7 +124,7 @@ export async function scoldUser(api, message) {
       const genderText = userTarget.genderId === 0 ? "Thằng Oắt Con" : userTarget.genderId === 1 ? "Oắc Con" : "Thằng Oắt Con";
       await api.sendMessage(
         {
-          msg: `${genderText} ${userTarget.name}, nể Đại Ca của tao tha Bạn lần này, cảm ơn Đại Ca tao đi!`,
+          msg: `${genderText} ${userTarget.name}, quản trị bot bảo dừng nên bố tha cho con lần này!`,
           mentions: [{ pos: genderText.length + 1, uid: userTarget.uid, len: userTarget.name.length }],
         },
         threadId,
@@ -150,7 +152,7 @@ export async function scoldUser(api, message) {
   }, delay);
 
   const userTarget = await getUserInfoData(api, userId);
-  const caption = `Tao chuẩn bị mắng yêu `;
+  const caption = "Bố chuẩn bị mắng yêu ";
   await api.sendMessage(
     {
       msg: caption + `${userTarget.name}!!`,

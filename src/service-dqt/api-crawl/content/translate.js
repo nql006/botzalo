@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import { getGlobalPrefix } from "../../service.js";
 import { callGPTAPI } from "./gpt.js";
 import { getContent } from "../../../utils/format-util.js";
@@ -23,7 +24,7 @@ export async function translateCommand(api, message) {
         console.error("Lỗi khi dịch:", error);
         await api.sendMessage(
           {
-            msg: "Vì vấn đề nào đó, tôi Không dịch được từ này.",
+            msg: `Lần này ${getBotPronouns(message).self} không dịch được từ này.`,
             quote: message,
           },
           threadId,
@@ -41,7 +42,7 @@ export async function translateCommand(api, message) {
       } catch (error) {
         await api.sendMessage(
           {
-            msg: "Vì vấn đề nào đó, tôi Không dịch được từ này.",
+            msg: `Lần này ${getBotPronouns(message).self} không dịch được từ này.`,
             quote: message,
           },
           threadId,

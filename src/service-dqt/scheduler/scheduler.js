@@ -27,7 +27,7 @@ const scheduledTasks = [
     cronExpression: "5 6 * * *",
     task: async (api) => {
       const caption =
-        `> SendTask 06:05 <\nThức dậy cho một ngày mới\nđầy năng lượng thôi nào!` + `\n\nĐón bình minh ngày mới cùng tớ nhé!!!`;
+        `> SendTask 06:05 <\nThức dậy cho một ngày mới\nđầy năng lượng thôi nào!` + `\n\nCùng đón bình minh ngày mới nhé!!!`;
       const timeToLive = 1000 * 60 * 60 * 3;
       await sendTaskVideo(api, caption, timeToLive, `ngắm bình minh chill ${Date.now()}`);
     },

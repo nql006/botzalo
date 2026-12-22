@@ -34,6 +34,7 @@ import { antiNude } from "../service-dqt/anti-service/anti-nude/anti-nude.js";
 import { isUserBlocked } from "../commands/bot-manager/group-manage.js";
 import { callGeminiAPI } from "../service-dqt/api-crawl/assistant-ai/gemini.js";
 import { removeMention } from "../utils/format-util.js";
+import { getBotPronouns } from "../utils/bot-pronouns.js";
 import { getGlobalPrefix } from "../service-dqt/service.js";
 
 const userLastMessageTime = new Map();
@@ -249,12 +250,14 @@ export async function messagesUser(api, message) {
           ) {
             const promptText = removeMention(message).trim();
             const prefix = getGlobalPrefix();
+            const { self, selfCapitalized, recipient } = getBotPronouns(message);
             if (!promptText) {
+              const greeting = self === "con" ? "👋 Dạ bố " : "👋 Con ";
               await api.sendMessage(
                 {
-                  msg: `👋 Dạ, có chuyện gì thế ${senderName}? Nhắn câu hỏi kèm tag mình hoặc gõ ${prefix}help để xem danh sách lệnh nhé!`,
+                  msg: `${greeting}${senderName}, có chuyện gì thế? Nhắn câu hỏi kèm tag ${self} hoặc gõ ${prefix}help để xem danh sách lệnh nhé!`,
                   quote: message,
-                  mentions: [MessageMention(senderId, senderName.length, "👋 Dạ, có chuyện gì thế ".length)],
+                  mentions: [MessageMention(senderId, senderName.length, greeting.length)],
                 },
                 threadId,
                 message.type
@@ -266,9 +269,9 @@ export async function messagesUser(api, message) {
               } catch (aiErr) {
                 console.error("Lỗi @tag Bot gọi Gemini:", aiErr?.message || aiErr);
                 if (aiErr?.message === "NO_GEMINI_KEY") {
-                  replyText = `Chào ${senderName}! Mình đã nghe bạn nói "${promptText}". (Để mình trả lời thông minh bằng AI, Admin hãy thêm Gemini API Key trong Web Panel → Cài đặt IP / Port nhé!)`;
+                  replyText = `${selfCapitalized} đã nghe ${recipient} nói "${promptText}". Để dùng AI, quản trị bot cần thêm Gemini API Key trong Web Panel → Cài đặt IP / Port.`;
                 } else {
-                  replyText = `Xin lỗi ${senderName}, Gemini đang báo lỗi: ${aiErr?.message || "Thử lại sau nhé!"}`;
+                  replyText = `Xin lỗi ${recipient}, Gemini đang báo lỗi: ${aiErr?.message || "Thử lại sau nhé!"}`;
                 }
               }
               if (replyText) {

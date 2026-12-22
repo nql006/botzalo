@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../utils/bot-pronouns.js";
 import { MultiMsgStyle, MessageStyle } from "zlbotdqt";
 import { getCommandConfig, isAdmin, reloadCommandConfig } from "../../index.js";
 import * as cv from "../../utils/canvas/index.js";
@@ -145,7 +146,7 @@ export async function helpCommand(api, message, groupAdmins) {
     );
     await api.sendMessage(
       {
-        msg: `🌟 ${senderName} - Danh sách lệnh của tôi 🌟`,
+        msg: `🌟 ${senderName} - Danh sách lệnh của ${getBotPronouns(message).self} 🌟`,
         attachments: imagePath ? [imagePath] : [],
         mentions: [{ pos: 3, uid: senderId, len: senderName.length }],
       },

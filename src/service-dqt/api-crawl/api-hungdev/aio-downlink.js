@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import axios from "axios";
 import path from "path";
 import { getGlobalPrefix } from "../../service.js";
@@ -187,7 +188,7 @@ export async function processAndSendMedia(api, message, mediaData) {
     videoUrl = cachedMedia.fileUrl;
   } else {
     const object = {
-      caption: `Chờ bé lấy ${typeText(typeFile)} một chút, xong bé gọi cho hay.\n\n⏳ ${title}\n📊 Chất lượng: ${quality}`,
+      caption: `Chờ ${getBotPronouns(message).self} lấy ${typeText(typeFile)} một chút nhé.\n\n⏳ ${title}\n📊 Chất lượng: ${quality}`,
     };
     await sendMessageProcessingRequest(api, message, object, 8000);
 
@@ -398,7 +399,7 @@ export async function handleDownloadCommand(api, message, aliasCommand) {
         break;
       default:
         const object = {
-          caption: `Link này em chưa hỗ trợ tải dữ liệu.`,
+          caption: `Link này ${getBotPronouns(message).self} chưa hỗ trợ tải dữ liệu.`,
         };
         await sendMessageWarningRequest(api, message, object, 30000);
         return;

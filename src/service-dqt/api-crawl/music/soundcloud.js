@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import axios from "axios";
 import fs from "fs";
 import path from "path";
@@ -179,7 +180,7 @@ export async function handleMusicCommand(api, message, aliasCommand) {
       return;
     }
 
-    let musicListTxt = "Đây là danh sách bài hát trên SoundCloud mà tôi tìm thấy:\n";
+    let musicListTxt = `Đây là danh sách bài hát trên SoundCloud mà ${getBotPronouns(message).self} tìm thấy:\n`;
     musicListTxt += "Hãy trả lời tin nhắn này với số index của bài hát bạn muốn tìm!";
     musicInfo.collection = musicInfo.collection.filter((track) => track.artwork_url);
 
@@ -323,7 +324,7 @@ export async function handleSendTrackSoundCloud(api, message, track) {
   let voiceUrl;
 
   const object = {
-    caption: `Chờ bé lấy nhạc một chút, xong bé gọi cho hay.` + `\n\n⏳ ${track.title}`,
+    caption: `Chờ ${getBotPronouns(message).self} lấy nhạc một chút nhé.` + `\n\n⏳ ${track.title}`,
   };
 
   if (cachedMusic) {
@@ -334,7 +335,7 @@ export async function handleSendTrackSoundCloud(api, message, track) {
 
     if (!url) {
       const object = {
-        caption: `Xin lỗi, bé Không thể lấy được bài hát này về. Vui lòng thử lại bài khác.`,
+        caption: `Xin lỗi, ${getBotPronouns(message).self} không thể lấy được bài hát này. Vui lòng thử lại bài khác.`,
       };
       await sendMessageWarningRequest(api, message, object, 30000);
       return true;

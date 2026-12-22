@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import axios from "axios";
 import crypto from "crypto";
 import path from "path";
@@ -274,7 +275,7 @@ async function prepareAndSendMusic(api, message, songData, linkMusic, quality, c
     voiceUrl = cachedMusic.fileUrl;
   } else {
     const object = {
-      caption: `Chờ bé lấy nhạc một chút, xong bé gọi cho hay.\n\n⏳ ${songData.title}`,
+      caption: `Chờ ${getBotPronouns(message).self} lấy nhạc một chút nhé.\n\n⏳ ${songData.title}`,
     };
     await sendMessageCompleteRequest(api, message, object, 5000);
     voiceUrl = await downloadAndConvertAudio(linkMusic, api, message);
@@ -389,7 +390,7 @@ export async function handleZingMp3Command(api, message, aliasCommand) {
       })
     );
 
-    let musicListTxt = "Đây là danh sách bài hát trên ZingMP3 mà tôi tìm thấy:\n";
+    let musicListTxt = `Đây là danh sách bài hát trên ZingMP3 mà ${getBotPronouns(message).self} tìm thấy:\n`;
     musicListTxt +=
       "Hãy trả lời tin nhắn này với số index của bài hát bạn muốn nghe!\nVD: 1 hoặc 1 lyric";
 

@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import axios from "axios";
 import * as cheerio from "cheerio";
 import { LRUCache } from 'lru-cache';
@@ -268,7 +269,7 @@ export async function handleNhacCuaTuiCommand(api, message, aliasCommand) {
 
     const limit = parseInt(numberMusic) || 10;
     const songs = result.data.items.slice(0, limit);
-    let musicListTxt = "Đây là danh sách bài hát trên NhacCuaTui mà tôi tìm thấy:\n";
+    let musicListTxt = `Đây là danh sách bài hát trên NhacCuaTui mà ${getBotPronouns(message).self} tìm thấy:\n`;
     musicListTxt +=
       "Hãy trả lời tin nhắn này với số index của bài hát bạn muốn nghe!\n\n";
     // musicListTxt += songs
@@ -395,7 +396,7 @@ export async function handleSendTrackNhacCuaTui(api, message, track) {
   let voiceUrl;
 
   const object = {
-    caption: `Chờ bé lấy nhạc một chút, xong bé gọi cho hay.\n\n⏳ ${track.title}`,
+    caption: `Chờ ${getBotPronouns(message).self} lấy nhạc một chút nhé.\n\n⏳ ${track.title}`,
   };
 
   if (cachedMusic) {

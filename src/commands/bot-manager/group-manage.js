@@ -14,18 +14,20 @@ import {
 import { getGlobalPrefix } from "../../service-dqt/service.js";
 import { getCommandConfig, isAdmin } from "../../index.js";
 import { removeMention } from "../../utils/format-util.js";
+import { getBotPronouns } from "../../utils/bot-pronouns.js";
 import { managerData } from "./active-bot.js";
 
 export async function handleKick(api, message, groupInfo) {
   const threadId = message.threadId;
   const groupName = groupInfo.name;
   const senderName = message.data.dName;
+  const { self, recipient, recipientCapitalized } = getBotPronouns(message);
 
   if (!message.data.mentions || message.data.mentions.length === 0) {
     await sendMessageWarning(
       api,
       message,
-      ":D Đại Ca muốn kick ai? 🚀",
+      `${recipientCapitalized} muốn ${self} kick ai? 🚀`,
       false
     );
     return;
@@ -38,7 +40,7 @@ export async function handleKick(api, message, groupInfo) {
       await sendMessageWarning(
         api,
         message,
-        "Đại Ca Không thể bảo em kick quản trị bot được 🚀",
+        `${self === "con" ? "Dạ, " : ""}${self} không thể kick quản trị bot. 🚀`,
         false
       );
       continue;
@@ -67,7 +69,7 @@ export async function handleKick(api, message, groupInfo) {
       await sendMessageWarning(
         api,
         message,
-        "Đưa Em Key Vàng 🔑, Em Kick Cho Đại Ca Xem :D 🚀",
+        `Đưa ${self} Key Vàng 🔑, ${self} kick cho ${recipient} xem. :D 🚀`,
         false
       );
       return;
@@ -101,7 +103,7 @@ export async function handleKick(api, message, groupInfo) {
     await sendMessageWarning(
       api,
       message,
-      "Đưa Em Key Vàng 🔑, Em Kick Cho Đại Ca Xem :D 🚀",
+      `Đưa ${self} Key Vàng 🔑, ${self} kick cho ${recipient} xem. :D 🚀`,
       false
     );
   }
@@ -111,12 +113,13 @@ export async function handleBlock(api, message, groupInfo) {
   const threadId = message.threadId;
   const groupName = groupInfo.name;
   const senderName = message.data.dName;
+  const { self, recipient, recipientCapitalized } = getBotPronouns(message);
 
   if (!message.data.mentions || message.data.mentions.length === 0) {
     await sendMessageWarning(
       api,
       message,
-      ":D Đại Ca muốn chặn ai? 🚀",
+      `${recipientCapitalized} muốn ${self} chặn ai? 🚀`,
       false
     );
     return;
@@ -129,7 +132,7 @@ export async function handleBlock(api, message, groupInfo) {
       await sendMessageWarning(
         api,
         message,
-        "Đại Ca Không thể bảo em block quản trị bot được 🚀",
+        `${self === "con" ? "Dạ, " : ""}${self} không thể chặn quản trị bot. 🚀`,
         false
       );
       continue;
@@ -158,7 +161,7 @@ export async function handleBlock(api, message, groupInfo) {
       await sendMessageWarning(
         api,
         message,
-        "Đưa Em Key Vàng 🔑, Em Block Cho Đại Ca Xem :D 🚀",
+        `Đưa ${self} Key Vàng 🔑, ${self} chặn cho ${recipient} xem. :D 🚀`,
         false
       );
       return;
@@ -192,7 +195,7 @@ export async function handleBlock(api, message, groupInfo) {
     await sendMessageWarning(
       api,
       message,
-      "Đưa Em Key Vàng 🔑, Em Block Cho Đại Ca Xem :D 🚀",
+      `Đưa ${self} Key Vàng 🔑, ${self} chặn cho ${recipient} xem. :D 🚀`,
       false
     );
   }

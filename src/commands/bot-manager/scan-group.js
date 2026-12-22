@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../utils/bot-pronouns.js";
 import { LRUCache } from 'lru-cache';
 import { getBotId, isAdmin } from "../../index.js";
 import { sendMessageComplete, sendMessageCompleteRequest, sendMessageFailed, sendMessageQuery, sendMessageTag, sendMessageWarning } from "../../service-dqt/chat-zalo/chat-style/chat-style.js";
@@ -208,7 +209,7 @@ export async function handleScanGroupsReply(api, message) {
 			await sendMessageQuery(
 				api,
 				message,
-				"Tôi Không đủ quyền để thực hiện hành động này!",
+				`${getBotPronouns(message).selfCapitalized} không đủ quyền để thực hiện hành động này!`,
 				true
 			);
 			return true;

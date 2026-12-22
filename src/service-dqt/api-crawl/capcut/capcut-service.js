@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import axios from "axios";
 import schedule from "node-schedule";
 import { MessageMention } from "../../../api-zalo/index.js";
@@ -225,7 +226,7 @@ export async function handleSendTemplateCapcut(api, message, template) {
     videoUrl = cachedVideo.fileUrl;
   } else {
     const object = {
-      caption: `Chờ bé lấy video một chút, xong bé gọi cho hay!\n📊 Phân Loại: template`,
+      caption: `Chờ ${getBotPronouns(message).self} lấy video một chút nhé!\n📊 Phân Loại: template`,
     };
     await sendMessageProcessingRequest(api, message, object, 8000);
     const tempFilePath = await downloadAndSaveVideo(template.video_url);

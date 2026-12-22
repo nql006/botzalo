@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../../utils/bot-pronouns.js";
 import axios from "axios";
 import schedule from "node-schedule";
 import fs from "fs";
@@ -96,8 +97,8 @@ export async function sendTikTokVideo(api, message, videoData, isRandom = false,
     } else {
       if (!isRandom) {
         const object = {
-          caption: `Chờ bé lấy ${typeVideo === "audio" ? "nhạc" : "video"}`
-            + ` một chút, xong bé gọi cho hay!\n📊 Chất lượng: ${typeVideo}`,
+          caption: `Chờ ${getBotPronouns(message).self} lấy ${typeVideo === "audio" ? "nhạc" : "video"}`
+            + ` một chút nhé!\n📊 Chất lượng: ${typeVideo}`,
         };
         await sendMessageProcessingRequest(api, message, object, 8000);
       }
@@ -253,7 +254,7 @@ export async function handleTikTokCommand(api, message, command) {
     const videos = await searchTiktok(keyword);
 
     if (videos && videos.length > 0) {
-      let videoListText = "Đây là danh sách video tôi tìm thấy:\n";
+      let videoListText = `Đây là danh sách video ${getBotPronouns(message).self} tìm thấy:\n`;
       videoListText += `Hãy trả lời tin nhắn này với số thứ tự video bạn muốn xem!`
       videoListText += `\nVD: 1 hoặc 1 audio`;
 

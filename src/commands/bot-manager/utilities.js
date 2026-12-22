@@ -1,3 +1,4 @@
+import { getBotPronouns } from "../../utils/bot-pronouns.js";
 import { GroupMessage, Message, MessageMention } from "../../api-zalo/index.js";
 import { getCommandConfig, isAdmin } from "../../index.js";
 import { sendMessageFailed, sendMessageFromSQL, sendMessageStateQuote } from "../../service-dqt/chat-zalo/chat-style/chat-style.js";
@@ -304,7 +305,7 @@ export async function checkNotFindCommand(api, message, command, availableComman
       {
         success: false,
         message:
-          `Nếu Bạn Thắc Mắc Tao Có Những Lệnh Gì, Hãy:\n` +
+          `Muốn xem các lệnh của ${getBotPronouns(message).self} thì dùng:\n` +
           `${prefix}help - Xem hướng dẫn sử dụng\n` +
           `${prefix}game - Xem hướng dẫn chơi game\n` +
           `${prefix}command - Xem danh sách lệnh có sẵn`,

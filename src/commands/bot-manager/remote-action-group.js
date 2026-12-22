@@ -9,6 +9,7 @@ import { getGlobalPrefix } from "../../service-dqt/service.js";
 import { getDataAllGroup } from "../../service-dqt/info-service/group-info.js";
 import { getUserInfoData } from "../../service-dqt/info-service/user-info.js";
 import { removeMention } from "../../utils/format-util.js";
+import { getBotPronouns } from "../../utils/bot-pronouns.js";
 import { handleCommand } from "../command.js";
 import { getBotId } from "../../index.js";
 import { MessageType } from "../../api-zalo/index.js";
@@ -107,6 +108,7 @@ export async function handleReactionConfirmJoinGroup(api, reaction) {
   if (rType !== 3 && rType !== 5) return false;
 
   const message = data.message;
+  const { selfCapitalized } = getBotPronouns(message);
   requestJoinGroupMap.delete(msgId);
   // const msgUndo = {
   //   data: {
@@ -127,7 +129,7 @@ export async function handleReactionConfirmJoinGroup(api, reaction) {
       message,
       {
         success: true,
-        message: `Bố đã tham gia vào nhóm thành công!`,
+        message: `${selfCapitalized} đã tham gia vào nhóm thành công!`,
       },
       true,
       180000
@@ -138,7 +140,7 @@ export async function handleReactionConfirmJoinGroup(api, reaction) {
         api,
         message,
         {
-          caption: `Bố đã gửi yêu cầu tham gia nhóm này và đang chờ chủ nhóm phê duyệt!`,
+          caption: `${selfCapitalized} đã gửi yêu cầu tham gia nhóm này và đang chờ chủ nhóm phê duyệt!`,
         },
         180000
       );
@@ -148,7 +150,7 @@ export async function handleReactionConfirmJoinGroup(api, reaction) {
         api,
         message,
         {
-          caption: `Bố đã là thành viên của nhóm này!`,
+          caption: `${selfCapitalized} đã là thành viên của nhóm này!`,
         },
         180000
       );
@@ -158,7 +160,7 @@ export async function handleReactionConfirmJoinGroup(api, reaction) {
         api,
         message,
         {
-          caption: `Bố đã bị chặn tham gia nhóm này!`,
+          caption: `${selfCapitalized} đã bị chặn tham gia nhóm này!`,
         },
         180000
       );
@@ -172,7 +174,7 @@ export async function handleLeaveGroup(api, message) {
   const senderId = message.data.uidFrom;
   const threadId = message.threadId;
   if (senderId === idBot) return;
-  await sendMessageResultRequest(api, MessageType.GroupMessage, threadId, "Bai mấy cu, bố đi đây!", true, 30000);
+  await sendMessageResultRequest(api, MessageType.GroupMessage, threadId, "Chào cả nhóm nhé!", true, 30000);
   await api.leaveGroup(threadId);
 }
 
@@ -227,7 +229,8 @@ export async function handleShowGroupsList(api, message, aliasCommand) {
       }
 
       if (chunkIndex === chunks.length - 1) {
-        contentMessage += `Reply tin nhắn này với số index và "->" + cú pháp liên quan đến hành động mà Đại Ca muốn tôi thực hiện cho danh sách bên trên!`;
+        const { self, recipient } = getBotPronouns(message);
+        contentMessage += `Reply tin nhắn này với số index và "->" + cú pháp của hành động mà ${recipient} muốn ${self} thực hiện!`;
       }
 
       const msgResponse = await sendMessageCompleteRequest(
